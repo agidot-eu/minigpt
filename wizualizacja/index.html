@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniGPT od środka</title>
+<meta name="description" content="Interaktywna anatomia małego modelu językowego w stylu GPT: tokenizer, embedding, atencja z dwiema głowami, MLP, logity, trening, prefill, decode i KV cache na prawdziwych liczbach. Model liczy się na żywo w przeglądarce, a każda linia kodu PyTorch jest opisana z perspektywy treningu i inferencji. Mapy cieplne tensorów, wykresy i ćwiczenia z mnożenia macierzy, softmaksu i gradientu, jak podręcznik albo eksplorator sieci neuronowej.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>MiniGPT od środka</h1>
+    <p>Mały GPT z PyTorcha, liczony na żywo w przeglądarce</p>
+  </div>
+  <div class="tryby" role="group" aria-label="Tryb pracy modelu">
+    <button data-tryb-p="trening" aria-pressed="false" title="Trening: model uczy się na gotowym tekście">Trening</button>
+    <button data-tryb-p="prefill" aria-pressed="true" title="Prefill: model czyta prompt w jednym przejściu">Prefill</button>
+    <button data-tryb-p="decode" aria-pressed="false" title="Decode: model pisze odpowiedź, token po tokenie">Decode</button>
+  </div>
+</header>
+<div class="uklad">
+  <nav id="nav" aria-label="Spis treści"></nav>
+  <main id="strona"><p class="lead">Wczytuję wagi modelu i liczby z treningu…</p></main>
+</div>
+<script src="slad.js"></script>
+<script src="silnik.js"></script>
+<script src="widoki.js"></script>
+<script src="strony.js"></script>
+<script src="kod.js"></script>
+<script src="podstawy.js"></script>
+<script src="tensory.js"></script>
+<script src="mlp.js"></script>
+<script src="siec.js"></script>
+<script src="programista.js"></script>
+<script src="opowiesc.js"></script>
+<script src="pojecia.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
