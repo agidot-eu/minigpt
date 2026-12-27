@@ -9,8 +9,10 @@ strona({
   r() {
     const lista = [
       ['wektory', 'Lista liczb, a na płaszczyźnie strzałka. Dodawanie, długość, iloczyn skalarny i podobieństwo.'],
+      ['macierze', 'Tabela liczb. Dodawanie, transpozycja i mnożenie przez wektor i macierz, każde z rysunkiem.'],
       ['tensor', 'Tablica liczb z kształtem. Wszystko w modelu to tensory: tekst, wagi, wyniki.'],
       ['tensorop', 'Co robią view, transpose, cat, sum, softmax i broadcasting z kształtem i z każdą liczbą.'],
+      ['funkcje', 'sum, mean, softmax, LayerNorm i reszta funkcji potrzebnych w LLM, każda narysowana na tabeli liczb.'],
       ['matmul', 'Najważniejsza operacja: prawie całe liczenie LLM to mnożenie macierzy.'],
       ['neuron', 'Suma ważona wejść plus bias, przepuszczona przez funkcję. Warstwa to wiele neuronów naraz.'],
       ['spojrzenia', 'Dwa sposoby czytania W @ e: przeniesienie punktu do innej przestrzeni albo zestaw filtrów.'],
@@ -189,7 +191,7 @@ strona({
     <h2>Wszystkie mnożenia w jednym bloku MiniGPT</h2>
     <div class="scroll"><table><thead><tr><th>gdzie</th><th>kształty</th><th>wynik</th></tr></thead><tbody>${lin.map(r => `<tr><td>${r[0]}</td><td><code>${r[1]}</code></td><td><code>${r[2]}</code></td></tr>`).join('')}</tbody></table></div>
     <p>Na jeden token przypada około 2 × liczba wag operacji: MiniGPT ≈ ${tysiace(2 * SLAD.parametry)}, GPT-3 ≈ 350 miliardów. GPU ma tysiące rdzeni, które liczą takie sumy równolegle; dlatego LLM liczy się na kartach graficznych.</p>
-    ${nizej(['wektory', 'tensorop', 'neuron', 'spojrzenia', 'atencja'])}`;
+    ${nizej(['macierze', 'funkcje', 'wektory', 'neuron', 'spojrzenia', 'atencja'])}`;
   },
   ksztalty() {
     const w = mkWymiary(), zle = w.kA !== w.kB, p = w.p;

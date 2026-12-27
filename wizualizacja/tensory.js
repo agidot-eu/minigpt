@@ -161,6 +161,9 @@ strona({
       <button class="mini" data-wpr="zg">zgodne</button><button class="mini" data-wpr="pr">prostopadłe</button><button class="mini" data-wpr="pk">przeciwne</button><button class="mini" data-wpr="lo">losuj</button>
       ${P.wOp === 'skalar' ? `<label for="w-k">k = <b>${lc(P.wk)}</b></label><input type="range" id="w-k" min="-2" max="3" step="0.5" value="${P.wk}">` : ''}</div>
     <div class="pl-uklad"><div id="pl-wrap">${wPlaszczyzna()}</div><div id="pl-wyniki">${wWyniki()}</div></div>
+    <h3>To samo na tabelach</h3>
+    <p>Wektor stoi tu w kolumnie. Czerwone pola to liczby dodatnie, niebieskie ujemne, a żółty napis mówi, co się z nimi dzieje.</p>
+    <div id="pl-tabela">${wTabela()}</div>
 
     <h2>Wynik: wektor, liczba czy macierz?</h2>
     <p>Najważniejsze przy czytaniu kodu: co wychodzi z działania. Dla dwóch wektorów po n liczb:</p>
@@ -170,7 +173,7 @@ strona({
 
     ${this.qk()}
     ${this.podobne()}
-    ${nizej(['tensor', 'tensorop', 'matmul', 'atencja'])}`;
+    ${nizej(['macierze', 'tensor', 'funkcje', 'matmul', 'atencja'])}`;
   },
   qk() {
     const d = dane('prefill'), R = d.R, T = d.T, h = 0, i = T - 1;
@@ -222,7 +225,7 @@ strona({
       odswiez();
     });
     // przeciąganie: przerysowujemy tylko płaszczyznę i wynik, żeby nie zgubić wskaźnika
-    const wrap = el.querySelector('#pl-wrap'), wyn = el.querySelector('#pl-wyniki');
+    const wrap = el.querySelector('#pl-wrap'), wyn = el.querySelector('#pl-wyniki'), tab = el.querySelector('#pl-tabela');
     if (!wrap) return;
     let ciag = null;
     const doPunktu = e => {
@@ -235,7 +238,7 @@ strona({
       const p = doPunktu(e), st = ciag === 'a' ? P.wa : P.wb;
       if (p[0] === st[0] && p[1] === st[1]) return;
       if (ciag === 'a') P.wa = p; else P.wb = p;
-      wrap.innerHTML = wPlaszczyzna(); wyn.innerHTML = wWyniki();
+      wrap.innerHTML = wPlaszczyzna(); wyn.innerHTML = wWyniki(); tab.innerHTML = wTabela();
     };
     wrap.onpointerdown = e => {
       const u = e.target.closest('[data-w]');
@@ -498,7 +501,7 @@ strona({
     <h2>Ściąga: co operacja robi z kształtem</h2>
     <div class="scroll"><table class="sciaga"><thead><tr><th>operacja</th><th>przykład</th><th>kształt</th><th>liczby</th></tr></thead><tbody>${sciaga}</tbody></table></div>
     <p>Dwie zasady wystarczą do czytania większości kodu: <b>numer w nawiasie, sum, mean i argmax usuwają wymiar</b> (chyba że keepdim=True), a <b>działania komórka po komórce nie zmieniają kształtu</b>, o ile broadcasting może kształty dopasować od prawej.</p>
-    ${nizej(['tensor', 'matmul', 'wektory', 'softmax'])}`;
+    ${nizej(['funkcje', 'tensor', 'matmul', 'wektory', 'softmax'])}`;
   },
   po(el) {
     el.querySelectorAll('[data-top]').forEach(b => b.onclick = e => { e.preventDefault(); P.toOp = b.dataset.top; P.toWar = 0; odswiez(); if (b.tagName === 'A') el.querySelector('.tn-wybor').scrollIntoView({ block: 'center' }); });

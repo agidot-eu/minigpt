@@ -592,3 +592,27 @@ span.sp-a, span.sp-b, span.sp-w { font-weight: 700; }
 #sp-fil .sl { cursor: pointer; }
 #sp-fil .sl.sp-akt { background: var(--plane); font-weight: 700; }
 .sp-check { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+
+/* ---------- działania i funkcje na tabelach (tabele.js) ---------- */
+.tb { margin: 12px 0; }
+.tb svg { display: block; font: 13px var(--mono); }
+.tb text { fill: var(--ink); }
+.tb .tb-n { font-weight: 700; }
+.tb .tb-w { fill: var(--soft); font-size: 12.5px; }
+.tb-k rect { stroke: var(--ink); stroke-width: 1; }
+.tb-k.duch rect { stroke: var(--soft); stroke-dasharray: 4 3; }
+.tb-k.blada { opacity: 0.4; }
+.tb-k.zr rect { fill: var(--zolty) !important; }   /* kolor pola jest w atrybucie style */
+.tb .tb-k.zr text { fill: #111; font-weight: 700; }
+.tb-k.cel rect { stroke-width: 3; }
+.tb-k.cel text { font-weight: 700; }
+.tb-z { fill: none; stroke: var(--zolty); stroke-width: 3; pointer-events: none; }
+.tb-s { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.tb-g { fill: var(--ink); }
+.tb-o { fill: var(--zolty); stroke: var(--ink); stroke-width: 1.5; }
+.tb .tb-ot { fill: #111; }
+.tb .tb-znak { font-size: 18px; }
+.tb-info { margin: 8px 0 0; min-height: 2.8em; overflow-wrap: anywhere; }
+.tb-f { border-top: 1px solid var(--line); padding: 6px 0 14px; scroll-margin-top: 12px; }
+.tb-gr { font-size: 14px; color: var(--soft); margin: 10px 0 0; }
+.tb-gr + .przelaczniki { margin: 4px 0 6px; }
