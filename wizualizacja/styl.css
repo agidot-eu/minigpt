@@ -570,3 +570,25 @@ dfn.pojecie.wym { text-decoration-thickness: 1.5px; padding: 0 1px; border-radiu
 .sw-rown.sw-wek, .sw-rown.sw-most { cursor: default; }
 .sw-most { margin: 10px 0; width: max-content; }
 .sw-rown.sw-wek:hover, .sw-rown.sw-most:hover { border-color: transparent; }
+
+/* ---------- macierz: przestrzeń czy filtry ---------- */
+.sp-a { color: var(--pf); } .sp-b { color: var(--tr); } .sp-w { color: var(--dc); }
+span.sp-a, span.sp-b, span.sp-w { font-weight: 700; }
+.sp-n { font-size: 14px; color: var(--soft); margin: 0 0 6px; }
+.sp-obok { flex: 1 1 320px; }
+.sp-obok p:first-child { margin-top: 0; }
+.sp-tab td { font-family: var(--mono); font-size: 14px; white-space: nowrap; }
+.sp-3d { cursor: default; touch-action: auto; }
+.sp-kartka { fill: var(--dc); fill-opacity: 0.12; stroke: var(--dc); stroke-width: 1; }
+.sp-siatka { stroke: var(--dc); stroke-opacity: 0.35; stroke-width: 1; }
+.sp-siatka.os { stroke-opacity: 0.8; stroke-width: 1.5; }
+.pl-l.sp-os { stroke: var(--soft); stroke-width: 1.5; } .pl-g.sp-os { fill: var(--soft); }
+.pl-svg .pl-t:not([class*=" "]) { fill: var(--ink); }
+.pl-l.sp-f { stroke: var(--soft); stroke-width: 2; } .pl-g.sp-f { fill: var(--soft); }
+.pl-l.sp-fa { stroke: var(--ink); stroke-width: 4; } .pl-g.sp-fa, .pl-t.sp-fa { fill: var(--ink); }
+.pl-l.sp-rz.pos { stroke: var(--pos); } .pl-l.sp-rz.neg { stroke: var(--neg); }
+.pl-svg g[data-spf] { cursor: pointer; }
+.pl-u.sp-u { stroke: var(--dc); }
+#sp-fil .sl { cursor: pointer; }
+#sp-fil .sl.sp-akt { background: var(--plane); font-weight: 700; }
+.sp-check { display: flex; align-items: center; gap: 8px; margin-top: 6px; }

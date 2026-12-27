@@ -13,6 +13,7 @@ strona({
       ['tensorop', 'Co robią view, transpose, cat, sum, softmax i broadcasting z kształtem i z każdą liczbą.'],
       ['matmul', 'Najważniejsza operacja: prawie całe liczenie LLM to mnożenie macierzy.'],
       ['neuron', 'Suma ważona wejść plus bias, przepuszczona przez funkcję. Warstwa to wiele neuronów naraz.'],
+      ['spojrzenia', 'Dwa sposoby czytania W @ e: przeniesienie punktu do innej przestrzeni albo zestaw filtrów.'],
       ['aktywacja', 'Nieliniowa funkcja po warstwie liniowej. Bez niej sieć byłaby jednym mnożeniem macierzy.'],
       ['siecwiel', 'Kilka warstw jedna po drugiej: każda to macierz, a wynik jednej jest wejściem następnej.'],
       ['softmax', 'Zamienia dowolne liczby na prawdopodobieństwa. W atencji i na wyjściu.'],
@@ -184,11 +185,11 @@ strona({
     ${rysStosy()}
     <p>Górny rząd: obie głowy atencji liczą Q · Kᵀ naraz. Dolny: warstwa liniowa. Macierz wag nie ma wymiaru B, więc PyTorch używa tej samej macierzy dla każdej z 32 płaszczyzn (to <a href="#tensorop">broadcasting</a>), bez kopiowania.</p>
     <h2>Warstwa liniowa to mnożenie macierzy</h2>
-    <p><code>nn.Linear(32, 96)</code> trzyma macierz W [96, 32] i bias b [96] i liczy <b>y = x Wᵀ + b</b>. Każdy wiersz W to wagi jednego neuronu. Gdy x ma więcej wymiarów, jak [B, T, 32], mnożenie dzieje się dla każdego wektora osobno.</p>
+    <p><code>nn.Linear(32, 96)</code> trzyma macierz W [96, 32] i bias b [96] i liczy <b>y = x Wᵀ + b</b>. Każdy wiersz W to wagi jednego neuronu, więc macierz można czytać jako <a href="#spojrzenia">zestaw filtrów albo przeniesienie do innej przestrzeni</a>. Gdy x ma więcej wymiarów, jak [B, T, 32], mnożenie dzieje się dla każdego wektora osobno.</p>
     <h2>Wszystkie mnożenia w jednym bloku MiniGPT</h2>
     <div class="scroll"><table><thead><tr><th>gdzie</th><th>kształty</th><th>wynik</th></tr></thead><tbody>${lin.map(r => `<tr><td>${r[0]}</td><td><code>${r[1]}</code></td><td><code>${r[2]}</code></td></tr>`).join('')}</tbody></table></div>
     <p>Na jeden token przypada około 2 × liczba wag operacji: MiniGPT ≈ ${tysiace(2 * SLAD.parametry)}, GPT-3 ≈ 350 miliardów. GPU ma tysiące rdzeni, które liczą takie sumy równolegle; dlatego LLM liczy się na kartach graficznych.</p>
-    ${nizej(['wektory', 'tensorop', 'neuron', 'atencja'])}`;
+    ${nizej(['wektory', 'tensorop', 'neuron', 'spojrzenia', 'atencja'])}`;
   },
   ksztalty() {
     const w = mkWymiary(), zle = w.kA !== w.kB, p = w.p;
@@ -259,7 +260,7 @@ strona({
     <p class="wzor">z = ${n.x.map((x, i) => `${fx(x, 1)}·${fx(n.w[i], 1)}`).join(' + ')} + ${fx(n.b, 1)} = ${fx(z, 2)};  y = ${n.f}(z) = ${fx(y, 2)}</p>
     <h2>Warstwa = wiele neuronów = macierz</h2>
     <p>Warstwa <code>fc</code> w MLP MiniGPT ma ${4 * C} neuronów, każdy z ${C} wagami. Ich wagi to wiersze macierzy [${4 * C}, ${C}], więc cała warstwa to jedno mnożenie wektora przez macierz. Grubość linii wyżej to wielkość wagi, kolor to znak.</p>
-    ${nizej(['aktywacja', 'siecwiel', 'matmul', 'mlp'])}`;
+    ${nizej(['spojrzenia', 'aktywacja', 'siecwiel', 'matmul', 'mlp'])}`;
   },
   po(el) {
     const n = P.n;
