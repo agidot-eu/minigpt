@@ -1,0 +1,16 @@
+/* części 15-19. Reszta wyglądu jest w styl.css, token.css, embedding.css i srednia.css */
+.klocek.zlepek { background: var(--zolty); color: #111; } .klocek.zlepek small { color: #111; } .klocek.nowyT { border-width: 2px; font-weight: 700; } .klocki.gesto { gap: 4px; } .klocki.gesto .klocek { min-width: 26px; padding: 3px 6px; }
+.slupD { fill: color-mix(in srgb, var(--pos) 55%, var(--bg)); } .slupD.on { fill: var(--zolty); stroke: #111; } .w:hover > .slupD { stroke: var(--ink); stroke-width: 1.5; }
+.seria2 { stroke: var(--ink); fill: none; stroke-width: 2; stroke-dasharray: 6 4; } .legenda { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; margin: 4px 0; } .kresL { display: inline-block; width: 26px; height: 10px; margin-right: 6px; vertical-align: middle; } .legenda .w { text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+.para { display: grid; grid-template-columns: minmax(0, max-content) minmax(220px, 1fr); gap: 0 28px; align-items: center; margin-bottom: 14px; } .para .kod2 { font-size: 13.5px; } .para .tekst { margin: 0; }
+.obok { display: flex; flex-wrap: wrap; gap: 12px 36px; align-items: flex-start; } .obok > * { flex: 1 1 320px; max-width: 560px; } .obok > .waski { flex: 0 1 310px; }
+.wpisD { width: 100%; max-width: 560px; font: 16px var(--mono); padding: 8px 10px; color: var(--ink); background: var(--bg); border: 1px solid var(--ink); border-radius: 4px; }
+.strzK0 { stroke: var(--soft); stroke-width: 2; stroke-dasharray: 4 3; fill: none; } .strzK1 { stroke: var(--neg); stroke-width: 3; fill: none; } .strzQ { stroke: var(--pos); stroke-width: 3.5; fill: none; } .luk { fill: none; stroke: var(--soft); stroke-width: 1; }
+.poziom { fill: none; stroke: var(--soft); stroke-width: 1; } .drogaA { fill: none; stroke: var(--pos); stroke-width: 2; } .drogaZ { fill: none; stroke: var(--neg); stroke-width: 2; } .ptA { fill: var(--pos); } .ptZ { fill: var(--neg); } .celP { fill: var(--zolty); stroke: #111; stroke-width: 2; }
+#gora svg text, #zegary svg text { paint-order: stroke; stroke: var(--bg); stroke-width: 3; stroke-linejoin: round; } #gora .cyf { stroke: none; }
+.wybor + .wybor { margin-top: 6px; } #ster2 { margin-top: 12px; } #ucz .kod2 { font-size: 13px; line-height: 1.6; } td .klocki { margin: 0; } #rys .klocki, #rys table { margin-top: 8px; }
+@media (max-width: 1050px) { .para { grid-template-columns: minmax(0, 1fr); } .para .tekst { margin-top: 8px; } #gora svg, .obok svg { min-width: 0; } }
+@media (max-width: 640px) { .obok > * { flex-basis: 100%; } }
+.okienko { margin-top: 6px; align-items: center; } .okienko > .w:first-child { min-width: 58px; font-size: 14px; }
+.mapy4 { display: flex; flex-wrap: wrap; gap: 8px 28px; } .mapy4 > div { flex: 0 1 270px; } .poleL { display: block; font-size: 14px; margin-bottom: 4px; } .obokW { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 8px; } .obokW .wybor { margin: 0; } .odp { font: 16px var(--mono); padding: 8px 10px; border: 1px solid var(--ink); border-radius: 4px; max-width: 560px; overflow-wrap: anywhere; }
+.przewin + .tekst, .zkopia + .tekst { margin-top: 12px; } .para .zkopia + .tekst { margin-top: 0; }

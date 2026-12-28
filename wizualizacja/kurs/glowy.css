@@ -1,0 +1,8 @@
+/* część 12: kilka głów obok siebie. Reszta wyglądu jest w styl.css i w plikach części 5-11 */
+.gm { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px; justify-self: stretch; min-width: 84px; margin-top: 3px; } .gm .miara { margin-top: 0; } .gm.druga { opacity: .5; }
+.klocek.w .gm small { font-size: 11px; }
+.glo { font-size: 13px; font-weight: 700; }
+#widoki { grid-template-columns: repeat(2, minmax(0, 330px)); }
+#role th, #por-jedna th { text-align: left; } #role td { white-space: nowrap; }
+#ucz-role { grid-column: 1 / -1; max-width: 430px; } .cienka.przerywana { stroke-dasharray: 7 4; }
+@media (max-width: 640px) { #widoki { gap: 12px; } #widoki h3 { font-size: 13px; } }

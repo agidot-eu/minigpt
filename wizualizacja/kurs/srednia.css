@@ -1,0 +1,6 @@
+/* część 8: średnia wszystkich tokenów i macierz A. Reszta wyglądu jest w styl.css, token.css, embedding.css i okno.css */
+#wersje { margin: 0 0 12px; }
+.nitka { stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 4 3; fill: none; } .droga { stroke: var(--ink); stroke-width: 1.5; fill: none; }
+.sred path { fill: var(--zolty); stroke: #111; stroke-width: 2; } .sred text { font-size: 14px; font-weight: 700; } .sred:hover path { stroke-width: 3.5; }
+.dawne circle { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; }
+.seria0 { stroke: var(--pos); fill: none; stroke-width: 2; } .seria1 { stroke: var(--neg); fill: none; stroke-width: 2; } .kr0 circle { fill: var(--pos); } .kr1 circle { fill: var(--neg); } .kr0:hover circle, .kr1:hover circle { stroke: var(--ink); stroke-width: 2; }

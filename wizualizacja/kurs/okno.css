@@ -1,0 +1,8 @@
+/* część 7: okno na kilka tokenów. Reszta wyglądu jest w styl.css, token.css i embedding.css */
+.klocek.poza { color: var(--soft); border-color: var(--soft); } #okna { margin: 0 0 12px; }
+.klamra { fill: none; stroke: var(--ink); stroke-width: 2; } .klamra.lekka { stroke: var(--soft); stroke-width: 1.5; } .kom.przer { stroke-dasharray: 4 3; }
+.wOknie { fill: none; stroke: var(--zolty); stroke-width: 3; pointer-events: none; }
+#por-okna table, #por-tabela table { margin: 12px 0; } #por-okna td, #por-okna th, #por-tabela td, #por-tabela th { padding-right: 24px; white-space: nowrap; }
+.trzy { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 28px; margin-top: 12px; }
+@media (max-width: 1050px) { .trzy { grid-template-columns: minmax(0, 1fr); } }
+.podR { margin-top: 6px; font: 13px/1.5 var(--mono); max-width: 330px; } #wzory .szer td, #ucz-wzory .szer td { vertical-align: middle; }

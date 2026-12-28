@@ -1,0 +1,12 @@
+/* część 4: długi kod przewija się we własnym oknie, opis stoi nad nim */
+.lewa .kod { max-height: max(420px, calc(100vh - 360px)); overflow: auto; } .lewa .zkopia { margin-top: 12px; }
+#opis { min-height: 176px; }
+.kolw { fill: none; stroke: var(--slad); stroke-width: 3; pointer-events: none; opacity: 0; } .kolw.on { opacity: 1; }
+.nauka-dol { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: center; }
+.drut.zero { stroke: var(--line); stroke-dasharray: 4 5; } .war.akt.niema { opacity: .12; }
+.wybor { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; } .wybor button { font: 14px var(--mono); } .wybor [aria-pressed="true"] { background: var(--zolty); color: #111; border-color: #111; }
+#droga td.k { padding-right: 18px; } #droga tr.zgas td { opacity: .45; } #droga tfoot td { font-weight: 700; border-bottom: 0; } #droga td.znak { padding: 6px 12px 6px 0; color: var(--soft); }
+.maly { font-size: 14px; } .mapy.ciasne { gap: 10px 24px; margin-top: 10px; } .ciasne .mapa, .ciasne .mapa img { width: 78px; } .ciasne .mapa img { height: 78px; }
+@media (max-width: 1050px) { .lewa .kod { max-height: 420px; } #opis { min-height: 0; } }
+@media (max-width: 640px) { .nauka-dol { grid-template-columns: minmax(0, 1fr); } }
+.dobry { fill: var(--ink); opacity: .75; }

@@ -1,0 +1,8 @@
+/* część 10: słowo plus miejsce. Reszta wyglądu jest w styl.css, token.css, embedding.css, okno.css, srednia.css i uwaga.css */
+.przes { stroke: var(--ink); stroke-width: 1.5; fill: none; opacity: .55; }
+.naM circle { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; } .naM text { pointer-events: none; } .naM:hover circle { stroke-width: 3; }
+.znakD { font-size: 26px; }
+#gwiazdy { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 320px)); gap: 12px 32px; }
+#uczenie .ucz-rys6 { grid-template-columns: repeat(2, minmax(0, 300px)); } #ucz-blad { grid-column: 1 / -1; max-width: 430px; }
+#por-okna th[colspan] { text-align: left; }
+@media (max-width: 640px) { #uczenie .ucz-rys6 { grid-template-columns: minmax(0, 1fr); } #ucz-miejsca { max-width: 320px; } }

@@ -1,0 +1,21 @@
+/* część 5: długi kod we własnym oknie, tekst jako klocki, pasek losowania, mapa przejść */
+.lewa .kod { max-height: max(420px, calc(100vh - 360px)); overflow: auto; } .lewa .zkopia { margin-top: 12px; }
+#opis { min-height: 176px; }
+.kolw { fill: none; stroke: var(--slad); stroke-width: 3; pointer-events: none; opacity: 0; } .kolw.on { opacity: 1; }
+.ramkaT { fill: none; stroke: var(--slad); stroke-width: 3; pointer-events: none; }
+.klocki { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; font: 14px/1.25 var(--mono); }
+.klocek { display: inline-grid; justify-items: center; min-width: 38px; padding: 4px 8px; border: 1px solid var(--ink); border-radius: 4px; } .klocek small { font-size: 12px; color: var(--soft); }
+.klocek.teraz { background: var(--zolty); color: #111; } .klocek.teraz small { color: #111; } .klocek.nowy { border-style: dashed; } .klocek.brak { border-color: var(--pos); color: var(--pos); }
+.gora5 { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; align-items: start; }
+.odc { stroke: var(--bg); stroke-width: 1.5; } .odc.on { stroke: var(--slad); stroke-width: 3; } .znacz { stroke: var(--ink); stroke-width: 2.5; }
+.wezel circle { fill: var(--bg); stroke: var(--ink); stroke-width: 1.2; } .wezel text { font-size: 10.5px; text-anchor: middle; } .wezel.on circle { fill: var(--zolty); } .wezel.on text { fill: #111; }
+.przej { fill: none; stroke: var(--soft); } .przej.on { stroke: var(--ink); }
+.los { display: block; font: 14px var(--mono); } .los output { font-weight: 700; } .los input { width: 100%; margin: 2px 0 0; accent-color: var(--ink); } .los .w { text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+.wybor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 14px; } .wybor button { font: 14px var(--mono); padding: 0 10px; } .wybor [aria-pressed="true"] { background: var(--zolty); color: #111; border-color: #111; }
+.wpis { display: block; font-size: 14px; color: var(--soft); max-width: 560px; } .wpis input { display: block; width: 100%; font: 16px var(--mono); padding: 8px 10px; color: var(--ink); background: var(--bg); border: 1px solid var(--ink); border-radius: 4px; }
+.dwa { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 32px; align-items: start; }
+#ucz-kod, #ile-kod, #wpis-kod { font-size: 13.5px; } .minim { stroke: var(--pos); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.zdania { list-style: none; margin: 10px 0; padding: 0; font: 15px/1.8 var(--mono); } .zdania .nie { color: var(--soft); }
+@media (max-width: 1050px) { .lewa .kod { max-height: 420px; } #opis { min-height: 0; } .dwa { grid-template-columns: minmax(0, 1fr); } #ucz-blad svg { min-width: 0; } }
+@media (max-width: 640px) { .gora5 { grid-template-columns: minmax(0, 1fr); } #mapa { max-width: 280px; } }
+#wzory .szer math { font-size: 17.5px; } #wzory .szer td { padding-right: 24px; } #ucz-wzory math { font-size: 15.5px; } #ucz-wzory td { padding: 5px 0; }

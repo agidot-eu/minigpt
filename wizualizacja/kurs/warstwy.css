@@ -1,0 +1,11 @@
+/* część 13: warstwy jedna za drugą. Reszta wyglądu jest w styl.css i w plikach części 5-12 */
+.krU, .krS { stroke: var(--ink); stroke-width: 2.2; fill: none; } .krS { stroke-dasharray: 5 3; }
+.naM.konD circle { fill: var(--zolty); stroke: #111; } .naM.konD text { fill: #111; }
+#legenda-drogi { margin: 6px 0 0; font-size: 13px; color: var(--soft); }
+.pienD { stroke: var(--soft); stroke-width: 1.5; fill: none; } .wezelP circle { fill: var(--zolty); stroke: #111; stroke-width: 1.5; } .wezelP text { fill: #111; font-weight: 700; }
+#plansza svg, #plansza svg .tk { cursor: default; }
+#xor { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 340px)); gap: 12px 32px; margin: 10px 0; }
+#xor svg text { paint-order: stroke; stroke: var(--bg); stroke-width: 3.5; stroke-linejoin: round; }
+.pktA circle { fill: #e2544a; stroke: var(--bg); stroke-width: 1.5; } .pktB circle { fill: #4a80e2; stroke: var(--bg); stroke-width: 1.5; } .pktA:hover circle, .pktB:hover circle { stroke: var(--ink); stroke-width: 2.5; }
+.xa, .xb { fill: none; stroke: #e2544a; stroke-width: 2; } .xb { stroke: #4a80e2; }
+#role th, #etapy th { text-align: left; vertical-align: bottom; } #role td, #etapy td { white-space: nowrap; padding-right: 24px; } #role th { max-width: 190px; }

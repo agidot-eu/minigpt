@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sieci neuronowe na tensorach</title>
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<header><h1>Sieci neuronowe na tensorach, linia po linii</h1></header>
+<main>
+  <p class="tekst" style="margin-top:16px">Każda część to krótki program. Klikasz „Dalej” i widzisz, co robi każda linia, a po najechaniu na dowolny znak albo liczbę dowiadujesz się, co to jest i skąd się wzięło.</p>
+  <table>
+    <tr><th>Część</th><th>Czego się tu nauczysz</th></tr>
+    <tr><td><a href="neuron.html">1. Neuron</a></td><td>Wektor, mnożenie pole po polu, suma i znak @. Co waga i przesunięcie robią z płaszczyzną.</td></tr>
+    <tr><td><a href="siec.html">2. Sieć</a></td><td>Macierz razy wektor, czyli wiele neuronów naraz. Kształty, warstwy i softmax.</td></tr>
+    <tr><td><a href="nauka.html">3. Nauka</a></td><td>Jak uczy się jeden neuron: błąd, gradient i poprawka wag. Na końcu neuron odgaduje wagi z części 1 z samych przykładów.</td></tr>
+    <tr><td><a href="wstecz.html">4. Nauka sieci</a></td><td>Jak gradient wraca przez trzy macierze i relu. Na końcu sieć z losowymi wagami uczy się kółka, punkt po punkcie.</td></tr>
+    <tr><td><a href="token.html">5. Token</a></td><td>Tekst jako numery i jedna tabela 7 × 7, która już pisze zdania. Losowanie następnego słowa i pętla, w której pracuje każdy model językowy.</td></tr>
+    <tr><td><a href="embedding.html">6. Embedding</a></td><td>Każde słowo to dwie liczby, czyli punkt na płaszczyźnie. Jedna warstwa zamienia je na oceny, a słowa używane podobnie same schodzą się w jedno miejsce.</td></tr>
+    <tr><td><a href="okno.html">7. Okno</a></td><td>Program widzi dwa, a potem trzy ostatnie słowa. Ich embeddingi skleja w jeden wektor i wreszcie wie, kto lubi mleko.</td></tr>
+    <tr><td><a href="srednia.html">8. Średnia</a></td><td>Program bierze cały tekst, dowolnie długi, i uśrednia embeddingi. To samo jako jedno mnożenie macierzy, które jest krokiem w stronę uwagi.</td></tr>
+    <tr><td><a href="uwaga.html">9. Uwaga</a></td><td>Słowa same ustalają, ile które wnosi do średniej: ostatnie zadaje pytanie, każde ma swój klucz. Główny element dużych modeli, tu na dwóch liczbach.</td></tr>
+    <tr><td><a href="miejsce.html">10. Miejsce</a></td><td>Do słowa dodajemy jego miejsce w tekście. Dopiero teraz „nie kot pies lubi” i „nie pies kot lubi” kończą się inaczej.</td></tr>
+    <tr><td><a href="wartosc.html">11. Wartość</a></td><td>Klucz mówi, jak słowo znaleźć, a wartość, co się od niego bierze. Do tego dzielenie przez pierwiastek i mamy pełny wzór uwagi z dużych modeli.</td></tr>
+    <tr><td><a href="glowy.html">12. Głowy</a></td><td>Dwie uwagi obok siebie, każda z własnym pytaniem. Jedna słucha zwierzęcia, druga czasownika, a ich wyniki stają w jednym wektorze.</td></tr>
+    <tr><td><a href="warstwy.html">13. Warstwy</a></td><td>Uwaga i zwykła sieć nie zastępują słowa, tylko coś do niego dopisują, a całość powtarza się dwa razy. Druga warstwa czyta to, co zostawiła pierwsza.</td></tr>
+    <tr><td><a href="blok.html">14. Blok</a></td><td>Trzy ostatnie elementy warstwy dużego modelu: normalizacja, kilka głów w jednej warstwie i macierz Wo, która miesza ich wyniki. Słowo ma już cztery liczby.</td></tr>
+    <tr><td><a href="kawalki.html">15. Kawałki</a></td><td>Jak powstają tokeny: program skleja najczęstsze pary znaków, aż z liter zrobią się kawałki słów.</td></tr>
+    <tr><td><a href="obrot.html">16. Obrót</a></td><td>Miejsce słowa bez tabeli miejsc. Pytania i klucze obracają się o kąt zależny od miejsca, więc liczy się tylko odległość między słowami.</td></tr>
+    <tr><td><a href="adam.html">17. Adam</a></td><td>Sposób poprawiania wag, którym uczy się większość modeli. Każda liczba dostaje krok dopasowany do swoich gradientów.</td></tr>
+    <tr><td><a href="paczka.html">18. Paczka</a></td><td>Kilka kawałków tekstu w jednym rachunku. Jeden wymiar więcej, prawie ten sam czas i spokojniejszy gradient.</td></tr>
+    <tr><td><a href="model.html">19. Model</a></td><td>Wszystko razem: mały model językowy, 30 880 liczb. Wpisujesz początek, a on dopisuje dalej i odpowiada na pytania o historyjkę.</td></tr>
+    <tr><td><a href="poc/index.html">Token jako wiersz z jedynką</a></td><td>Wybieranie wierszy z macierzy. To pierwsza linia modelu językowego, na później.</td></tr>
+  </table>
+</main>
+</body>
+</html>

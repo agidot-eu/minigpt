@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jak uczy się sieć</title>
+<link rel="stylesheet" href="styl.css">
+<link rel="stylesheet" href="wstecz.css">
+</head>
+<body>
+<header>
+  <h1>Jak uczy się sieć: gradient wraca przez trzy macierze</h1>
+  <nav aria-label="Części kursu"><a href="index.html">Spis</a><a href="neuron.html">1. Neuron</a><a href="siec.html">2. Sieć</a><a href="nauka.html">3. Nauka</a><a href="wstecz.html" aria-current="page">4. Nauka sieci</a><a href="token.html">5. Token</a><a href="embedding.html">6. Embedding</a><a href="okno.html">7. Okno</a><a href="srednia.html">8. Średnia</a><a href="uwaga.html">9. Uwaga</a><a href="miejsce.html">10. Miejsce</a><a href="wartosc.html">11. Wartość</a><a href="glowy.html">12. Głowy</a><a href="warstwy.html">13. Warstwy</a><a href="blok.html">14. Blok</a><a href="kawalki.html">15. Kawałki</a><a href="obrot.html">16. Obrót</a><a href="adam.html">17. Adam</a><a href="paczka.html">18. Paczka</a><a href="model.html">19. Model</a></nav>
+</header>
+<main>
+  <div class="pulpit">
+    <div class="lewa">
+      <div class="ster"><button type="button" id="wstecz">Wstecz</button><button type="button" id="dalej">Dalej</button><button type="button" id="calosc" class="jasny">Całość</button><span id="licznik"></span></div>
+      <div id="opis" aria-live="polite"></div>
+      <section class="kod" id="kod" aria-label="Kod" tabindex="0"></section>
+    </div>
+    <div class="prawa">
+      <h3 id="tytul-siec"></h3>
+      <div class="gora"><div class="przewin" id="siec"></div><div><div id="plansza"></div><div class="suwaki" id="suwaki"></div></div></div>
+      <h3 id="tytul-rys"></h3>
+      <div class="przewin" id="rys"></div>
+      <p id="rachunek"></p>
+      <div class="nauka-dol"><div class="ster"><button type="button" id="powtorz">Powtórz z nowymi wagami</button><button type="button" id="powtorz10" class="jasny">10 razy</button><button type="button" id="odnowa" class="jasny">Od początku</button></div><div id="hist"></div></div>
+    </div>
+  </div>
+  <section><h2>Spróbuj</h2><div class="proby" id="proby"></div><p id="proba" class="tekst" aria-live="polite"></p></section>
+  <section id="droga"></section>
+  <section id="zapisy"></section>
+  <section id="wzory"></section>
+  <section id="petla"></section>
+  <section id="uczenie">
+    <h2>Cała nauka: 121 punktów, jeden po drugim</h2>
+    <p class="tekst" id="ucz-wstep"></p>
+    <div class="ucz">
+      <div class="kod2" id="ucz-kod"></div>
+      <div>
+        <label class="runda"><span id="ucz-runda"></span><input type="range" id="runda" min="0" max="60" step="1" aria-label="Po której rundzie"></label>
+        <div class="ucz-rys"><div id="ucz-plansza"></div><div id="ucz-blad"></div></div>
+        <div id="ucz-mapy"></div>
+      </div>
+    </div>
+    <p class="tekst" id="ucz-wniosek"></p>
+  </section>
+</main>
+<script src="silnik.js"></script>
+<script src="wstecz.js"></script>
+</body>
+</html>

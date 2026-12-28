@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token: najprostszy generator tekstu</title>
+<link rel="stylesheet" href="styl.css">
+<link rel="stylesheet" href="token.css">
+</head>
+<body>
+<header>
+  <h1>Token: najprostszy generator tekstu</h1>
+  <nav aria-label="Części kursu"><a href="index.html">Spis</a><a href="neuron.html">1. Neuron</a><a href="siec.html">2. Sieć</a><a href="nauka.html">3. Nauka</a><a href="wstecz.html">4. Nauka sieci</a><a href="token.html" aria-current="page">5. Token</a><a href="embedding.html">6. Embedding</a><a href="okno.html">7. Okno</a><a href="srednia.html">8. Średnia</a><a href="uwaga.html">9. Uwaga</a><a href="miejsce.html">10. Miejsce</a><a href="wartosc.html">11. Wartość</a><a href="glowy.html">12. Głowy</a><a href="warstwy.html">13. Warstwy</a><a href="blok.html">14. Blok</a><a href="kawalki.html">15. Kawałki</a><a href="obrot.html">16. Obrót</a><a href="adam.html">17. Adam</a><a href="paczka.html">18. Paczka</a><a href="model.html">19. Model</a></nav>
+</header>
+<main>
+  <div class="pulpit">
+    <div class="lewa">
+      <div class="ster"><button type="button" id="wstecz">Wstecz</button><button type="button" id="dalej">Dalej</button><button type="button" id="calosc" class="jasny">Całość</button><span id="licznik"></span></div>
+      <div id="opis" aria-live="polite"></div>
+      <section class="kod" id="kod" aria-label="Kod" tabindex="0"></section>
+    </div>
+    <div class="prawa">
+      <h3>Tekst do tej pory</h3>
+      <div class="klocki" id="tekst" aria-live="polite"></div>
+      <div class="gora5">
+        <div>
+          <h3 id="tytul-pasek"></h3>
+          <div id="pasek"></div>
+          <label class="los" id="los"></label>
+          <div class="ster"><button type="button" id="nastepny">Następny token</button><button type="button" id="dokonca" class="jasny">Do końca pętli</button><button type="button" id="odnowa" class="jasny">Od początku</button></div>
+          <div class="wybor" id="start"></div>
+        </div>
+        <div id="mapa"></div>
+      </div>
+      <h3 id="tytul-rys"></h3>
+      <div class="przewin" id="rys"></div>
+      <p id="rachunek"></p>
+    </div>
+  </div>
+  <section><h2>Spróbuj</h2><div class="proby" id="proby"></div><p id="proba" class="tekst" aria-live="polite"></p></section>
+  <section id="numery">
+    <h2>Z tekstu w numery i z powrotem</h2>
+    <p class="tekst" id="wpis-wstep"></p>
+    <label class="wpis">Wpisz coś ze słów ze słownika<input type="text" id="wpis" maxlength="80" autocomplete="off" spellcheck="false"></label>
+    <div class="klocki" id="wpis-klocki" style="margin-top:10px"></div>
+    <div class="kod2" id="wpis-kod"></div>
+    <p class="tekst" id="wpis-uwaga" style="margin-top:10px" aria-live="polite"></p>
+  </section>
+  <section id="zapisy"></section>
+  <section id="wzory"></section>
+  <section id="uczenie">
+    <h2>Skąd się wzięły liczby w tabeli</h2>
+    <p class="tekst" id="ucz-wstep"></p>
+    <div class="ucz">
+      <div><div class="kod2" id="ucz-kod"></div><div class="przewin" id="ucz-wzory" style="margin-top:12px"></div></div>
+      <div>
+        <label class="runda"><span id="ucz-runda"></span><input type="range" id="runda" min="0" max="200" step="1" aria-label="Po której rundzie"></label>
+        <div class="przewin" id="ucz-tabela"></div>
+        <div id="ucz-blad"></div>
+      </div>
+    </div>
+    <p class="tekst" id="ucz-wniosek"></p>
+  </section>
+  <section id="ile">
+    <h2>To samo bez nauki: policz pary</h2>
+    <p class="tekst" id="ile-wstep"></p>
+    <div class="ucz"><div class="kod2" id="ile-kod"></div><div class="przewin" id="ile-tabela"></div></div>
+  </section>
+  <section id="granice">
+    <h2>Czego ta tabela nie umie</h2>
+    <p class="tekst" id="gr-wstep"></p>
+    <div class="ster"><button type="button" id="losuj">Wylosuj 10 innych zdań</button></div>
+    <ol class="zdania" id="zdania"></ol>
+    <p class="tekst" id="gr-wniosek"></p>
+  </section>
+</main>
+<script src="silnik.js"></script>
+<script src="token.js"></script>
+</body>
+</html>

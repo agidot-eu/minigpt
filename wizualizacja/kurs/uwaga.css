@@ -1,0 +1,4 @@
+/* część 9: udziały policzone ze słów. Reszta wyglądu jest w styl.css, token.css, embedding.css, okno.css i srednia.css */
+.klocek.pyta { border-color: var(--ink); box-shadow: inset 0 -3px 0 var(--zolty); }
+.miara { display: block; justify-self: stretch; height: 5px; margin-top: 4px; background: color-mix(in srgb, var(--ink) 14%, transparent); } .miara i { display: block; height: 100%; background: var(--pos); }
+#por-zdania { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); max-width: 900px; }

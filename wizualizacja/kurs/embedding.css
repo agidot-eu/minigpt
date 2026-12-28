@@ -1,0 +1,12 @@
+/* część 6: płaszczyzna tokenów. Reszta wyglądu jest w styl.css i token.css */
+.gora6 { display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 20px; align-items: start; }
+#plansza svg text, #ucz-plansza svg text { paint-order: stroke; stroke: var(--bg); stroke-width: 3.5; stroke-linejoin: round; }
+.tk circle { fill: var(--ink); stroke: var(--bg); stroke-width: 1.5; } .tk text { font-size: 13px; text-anchor: middle; } .tk.on circle { fill: var(--zolty); stroke: #111; stroke-width: 2; } .tk.on text { font-weight: 700; } .tk:hover circle { stroke-width: 3.5; }
+#plansza .tk { cursor: grab; } #plansza svg, #plansza svg .w { cursor: default; } #plansza svg .tk { cursor: grab; }
+.slad { fill: none; stroke: var(--soft); stroke-width: 1.5; } .kier { stroke: var(--ink); stroke-width: 2; fill: none; }
+.siedem figure { width: 150px; margin: 0; } .siedem svg { border: 1px solid var(--ink); } .siedem figcaption { font: 14px var(--mono); margin-top: 3px; } .mapy.siedem { gap: 14px 20px; }
+.ucz-rys6 { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: center; margin-top: 10px; }
+#ucz-wzory .szer math { font-size: 17.5px; } #ucz-wzory .szer td { padding: 8px 24px 8px 0; } #ucz-wzory .wzory mtd, #wzory .wzory mtd { padding: 3px 6px; }
+#ile-liczb td, #ile-liczb th { text-align: right; } #ile-liczb table + p { margin-top: 12px; } #sas-kod { font-size: 13.5px; }
+@media (max-width: 1050px) { #plansza { max-width: 420px; } }
+@media (max-width: 640px) { .gora6, .ucz-rys6 { grid-template-columns: minmax(0, 1fr); } #ucz-plansza { max-width: 320px; } }

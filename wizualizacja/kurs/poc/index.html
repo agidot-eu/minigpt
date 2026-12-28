@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O = torch.eye(128)[okno], linia po linii</title>
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<header>
+  <h1>Token zamienia się w wiersz z jedną jedynką</h1>
+  <div class="skala" role="group" aria-label="Rozmiar przykładu">
+    <button type="button" data-skala="maly">Mały: 8 tokenów</button>
+    <button type="button" data-skala="model">Prawdziwy: 128 tokenów</button>
+  </div>
+  <nav aria-label="Części kursu"><a href="../index.html">Spis</a><a href="../neuron.html">1. Neuron</a><a href="../siec.html">2. Sieć</a><a href="../nauka.html">3. Nauka</a><a href="../wstecz.html">4. Nauka sieci</a><a href="../token.html">5. Token</a><a href="../embedding.html">6. Embedding</a><a href="../okno.html">7. Okno</a><a href="../srednia.html">8. Średnia</a><a href="../uwaga.html">9. Uwaga</a><a href="../miejsce.html">10. Miejsce</a><a href="../wartosc.html">11. Wartość</a><a href="../glowy.html">12. Głowy</a><a href="../warstwy.html">13. Warstwy</a><a href="../blok.html">14. Blok</a><a href="../kawalki.html">15. Kawałki</a><a href="../obrot.html">16. Obrót</a><a href="../adam.html">17. Adam</a><a href="../paczka.html">18. Paczka</a><a href="../model.html">19. Model</a></nav>
+</header>
+<main>
+  <section class="kod" id="kod" aria-label="Kod"></section>
+  <section class="krok">
+    <div class="ster">
+      <button type="button" id="wstecz">Wstecz</button>
+      <button type="button" id="dalej">Dalej</button>
+      <button type="button" id="calosc" class="jasny">Cała linia</button>
+    </div>
+    <div id="opis" aria-live="polite"></div>
+  </section>
+  <section aria-label="Graf działań"><h2>Graf działań</h2><div class="przewin" id="graf"></div></section>
+  <section aria-label="Liczby"><h2 id="tytul-liczb">Te same działania na liczbach</h2><div class="przewin" id="liczby"></div></section>
+  <section class="proba">
+    <h2>Zmień okno i zobacz, co się stanie</h2>
+    <form id="form"><label for="pole">okno =</label><input id="pole" autocomplete="off" spellcheck="false"><button>Policz</button><button type="button" id="reset" class="jasny">Przywróć</button></form>
+    <p id="blad" role="alert"></p>
+    <p class="drobne">Kliknij token, żeby dopisać jego numer na koniec okna:</p>
+    <div id="slownik"></div>
+  </section>
+  <section><h2>To samo bez PyTorcha</h2><p class="tekst">Te dwie pętle robią dokładnie to, co jedna linia powyżej. Tutaj widać każdy ruch.</p><div class="kod2" id="zwykly"></div></section>
+  <section id="poco"></section>
+</main>
+<script src="dane.js"></script>
+<script src="opisy.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+/* część 14: cały blok. Reszta wyglądu jest w styl.css i w plikach części 5-13 */
+.slup { fill: var(--pos); } .slup.uj { fill: var(--neg); } .w:hover > .slup { stroke: var(--ink); stroke-width: 1.5; }
+.podzial { stroke: var(--ink); stroke-width: 2; fill: none; pointer-events: none; }
+.okrag { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 5 4; }
+#normy { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 300px)); gap: 12px 28px; margin: 10px 0; } #normy h3 { min-height: 0; }
+#normy-suwak { max-width: 420px; }
+#por-tabela th { text-align: left; vertical-align: bottom; } #por-tabela td:first-child { white-space: nowrap; }

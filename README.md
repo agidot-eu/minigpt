@@ -5,13 +5,14 @@ w przeglądarce i pokazuje każdy krok: tokeny, wymiary, atencję, MLP, trening,
 a pod spodem fundamenty: wektory, tensory, mnożenie macierzy, sieć wielowarstwową i gradient.
 Dla programisty, który słabo zna Pythona i modele językowe.
 
-Strona: https://agidot-eu.github.io/minigpt/. Wpis na blogu: [Jak działa LLM od środka](https://agidot.eu/blog/minigpt-jak-dziala-llm/).
+Strona: https://agidot-eu.github.io/minigpt/. Kurs od jednego neuronu do małego LLM, linia po linii: https://agidot-eu.github.io/minigpt/kurs/. Wpis na blogu: [Jak działa LLM od środka](https://agidot.eu/blog/minigpt-jak-dziala-llm/).
 
 Model: 2 bloki, 2 głowy atencji, wektor 32 liczb, kontekst 64 tokeny, słownik 128 tokenów, 31 616 wag.
 
 | folder | co jest |
 |---|---|
 | `wizualizacja/` | strona statyczna bez bibliotek i bez budowania; `silnik.js` liczy model w JavaScripcie, `slad.js` to wagi i zapisane tensory |
+| `wizualizacja/kurs/` | kurs w 19 częściach: neuron, sieć, nauka, tokeny, embedding, uwaga i na końcu cały mały model; statyczny, bez bibliotek, programy w PyTorchu w `kod/` |
 | `mini_llm/` | model w PyTorchu: tokenizer, trening, generacja, zrzut tensorów dla strony; w `wyniki/` wytrenowany model |
 
 ## Uruchomienie strony

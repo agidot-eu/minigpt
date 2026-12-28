@@ -1,0 +1,10 @@
+/* część 11: wartość i dzielenie przez pierwiastek. Reszta wyglądu jest w styl.css i w plikach części 5-10 */
+#widoki, #pier-rys { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 340px)); gap: 12px 32px; }
+#pier-rys { grid-template-columns: repeat(auto-fit, minmax(260px, 400px)); margin: 10px 0; }
+#widoki-legenda { margin: 8px 0; }
+.pyt { stroke: var(--ink); stroke-width: 2.5; fill: none; }
+.slupek { fill: var(--pos); opacity: .55; }
+.pier-d { max-width: 400px; display: block; }
+#por-tabela th[colspan] { text-align: left; }
+#pier-tab th { text-align: left; white-space: nowrap; } #pier-tab td { white-space: nowrap; }
+#zapisy td:first-child { white-space: normal; min-width: 200px; } #zapisy td:last-child { min-width: 220px; }      /* długa pętla łamie się, zamiast ściskać opis */

@@ -1,0 +1,68 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #1a1a19); --ink: light-dark(#121211, #ecebe6); --soft: light-dark(#5b5b56, #a6a59e);
+  --plane: light-dark(#f0f0ed, #242423); --line: light-dark(#c6c6c1, #45453f); --zolty: #ffe600; --slad: light-dark(#c9b400, #ffe600);
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+html { scrollbar-gutter: stable; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+button, input { font: inherit; }
+button { font-size: 14px; min-height: 36px; padding: 0 14px; background: var(--ink); color: var(--bg); border: 1px solid var(--ink); border-radius: 4px; cursor: pointer; }
+button.jasny, .skala button { background: var(--bg); color: var(--ink); }
+.skala button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 3px solid var(--slad); outline-offset: 2px; }
+header, main { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding-top: 14px; }
+h1 { font-size: 22px; line-height: 1.25; margin: 0; }
+h2 { font-size: 16px; margin: 14px 0 6px; } .proba h2, .proba ~ section h2 { font-size: 20px; margin-top: 32px; }
+.skala { display: flex; } .skala button:first-child { border-radius: 4px 0 0 4px; } .skala button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+
+.kod, .kod2 { background: var(--plane); border-radius: 4px; font-family: var(--mono); }
+.kod { margin-top: 14px; padding: 10px 0; overflow-x: auto; }
+.linia { display: grid; grid-template-columns: 52px max-content 1fr; gap: 0 14px; align-items: baseline; padding: 1px 18px 1px 0; font-size: 14px; color: var(--soft); white-space: pre; }
+.linia > :first-child { text-align: right; font-size: 13px; color: var(--soft); } .linia > :last-child { text-align: right; }
+.linia.duza { font-size: clamp(17px, 2.5vw, 28px); color: var(--ink); padding-block: 8px; }
+.linia.duza > :last-child { font-size: 16px; }
+.linia b { font-weight: inherit; border-radius: 3px; } .linia b.on { background: var(--zolty); color: #111; }
+.kod2 { padding: 12px 18px; font-size: 15px; line-height: 1.8; white-space: pre; overflow-x: auto; width: fit-content; max-width: 100%; }
+.w { cursor: help; border-radius: 2px; } .linia > :last-child .w { padding-block: 4px; }
+.kod .w:hover, .kod2 .w:hover, .kod .w.zrodlo, .kod2 .w.zrodlo { box-shadow: 0 2px 0 currentColor; }
+:is(#opis, .tekst, .dymek) .w { text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+
+.krok { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 24px; margin-top: 16px; min-height: 96px; align-items: start; }
+.ster { display: flex; gap: 6px; }
+#opis p { margin: 0; max-width: 88ch; } #opis h2 { margin: 4px 0 4px; font-size: 18px; }
+.przewin { overflow-x: auto; }
+svg { display: block; width: 100%; height: auto; font-family: var(--mono); fill: var(--ink); }
+svg .w { cursor: help; }
+#graf svg { min-width: 860px; max-width: 1130px; } #liczby svg { min-width: 860px; }
+.wezel rect { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; } .wezel.dz rect { fill: var(--plane); }
+.wezel text { font-size: 15px; text-anchor: middle; } .wezel .pod { font-size: 12px; fill: var(--soft); font-family: system-ui, "Segoe UI", sans-serif; }
+.wezel.on rect { fill: var(--zolty); } .wezel.on text { fill: #111; }
+.wezel:hover rect, .wezel.zrodlo rect { stroke-width: 3; }
+.wezel { transition: opacity .15s; } .cien { opacity: .28; }
+.strz { stroke: var(--ink); stroke-width: 1.5; fill: none; } .grot { fill: var(--ink); }
+.tab { fill: var(--bg); stroke: var(--ink); stroke-width: 1; } .siatka { stroke: var(--line); stroke-width: 1; }
+.jed { fill: var(--ink); }
+.cyf { font-size: 14px; text-anchor: middle; fill: var(--soft); pointer-events: none; } .cyf.c1 { fill: var(--bg); font-weight: 700; }
+.os { font-size: 12px; fill: var(--soft); } .tyt { font-size: 15px; font-weight: 600; } .slowo { font-size: 14px; }
+.kab { fill: none; stroke: var(--line); stroke-width: 1.5; } .traf { fill: none; stroke: transparent; stroke-width: 12; cursor: help; }
+.ramka { fill: none; stroke: transparent; stroke-width: 3; pointer-events: none; }
+.pole { fill: var(--plane); stroke: var(--line); }
+.on > .kab { stroke: var(--slad); stroke-width: 4; } .on > .ramka { stroke: var(--slad); } .on .pole { fill: var(--zolty); stroke: var(--ink); } .on .pole + text { fill: #111; font-weight: 700; }
+#ramka { fill: none; stroke: var(--slad); stroke-width: 3; pointer-events: none; }
+
+.dymek { position: fixed; width: min(400px, calc(100vw - 16px)); padding: 12px 16px; background: var(--bg); border: 2px solid var(--ink); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); font-size: 15px; line-height: 1.45; }
+.dymek .rodzaj { color: var(--soft); font-size: 13px; } .dymek strong { display: block; font: 700 17px var(--mono); margin-bottom: 4px; } .dymek p { margin: 6px 0 0; }
+
+.proba form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .proba label { font-family: var(--mono); }
+#pole { flex: 0 1 460px; min-width: 0; min-height: 36px; font-family: var(--mono); padding: 4px 10px; border: 1px solid var(--ink); border-radius: 4px; background: var(--bg); color: var(--ink); }
+#blad { margin: 8px 0 0; font-weight: 600; max-width: 80ch; } #blad:empty { display: none; } .drobne { font-size: 14px; color: var(--soft); margin: 10px 0 6px; }
+#slownik { display: flex; flex-wrap: wrap; gap: 4px; max-height: 190px; overflow: auto; padding: 3px; }
+#slownik button { min-height: 30px; padding: 0 8px; font-family: var(--mono); background: var(--plane); color: var(--ink); border-color: var(--line); white-space: pre; } #slownik small { color: var(--soft); margin-left: 6px; }
+.tekst { max-width: 78ch; margin: 0 0 10px; } code { font-family: var(--mono); font-size: .94em; }
+main { padding-bottom: 60px; }
+@media (max-width: 700px) { header, main { padding-inline: 12px; } .krok { grid-template-columns: 1fr; } .linia { grid-template-columns: 26px max-content 1fr; gap: 0 10px; padding-right: 10px; } .ster button { min-height: 44px; } }
+header nav { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; } header nav a { color: inherit; }
