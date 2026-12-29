@@ -247,11 +247,11 @@ const FU = [
     war: [{ t: 'dim=0', d: 0 }, { t: 'dim=-1, keepdim=True', d: 1 }], kod: w => `y = x.mean(${w.t})`, dane: () => ({ x: P.fu.x }),
     rys: w => { const x = fX(), pol = (s, n, o) => zKazdej('y', s, v => v / n, v => `${tl(v, 3)} ÷ ${n}`, o); if (w.d === 0) { const s = sumaDol('suma', x); return [pion(x, ['dodaj', s], ['÷ 3', pol(s, 3)])]; } const s = sumaPrawo('suma', x); return [rzad(x, pWiersze('dodaj', 3), s, '÷ 4', pol(s, 4, { v: undefined }))]; },
     opis: w => (w.d === 0 ? 'Średnia w dół każdej kolumny. Z trzech wektorów powstaje jeden, w środku ciężkości tamtych.' : 'keepdim=True zostawia wymiar z długością 1: wynik ma kształt [3, 1], a nie [3]. Dzięki temu można go od razu odjąć od x, każdy wiersz dostanie swoją średnią.'),
-    gpt: 'LayerNorm liczy średnią każdego wektora, a strata to średnia z wszystkich pozycji.' },
+    gpt: 'RMSNorm liczy średnią kwadratów każdego wektora, a strata to średnia z wszystkich pozycji.' },
   { id: 'var', t: 'var, wariancja', gr: 'zbierz', krotko: 'Jak bardzo liczby są rozrzucone wokół swojej średniej: średnia z kwadratów odległości.', kod: () => 'y = x.var(dim=-1, correction=0)', dane: () => ({ x: P.fu.x }),
     rys: () => { const x = fX(), m = srPrawo('m', x, { n: 'średnia' }), d = zKazdej('d', x, (v, i) => v - m.M[i][0], (v, i) => `${tl(v)} − ${tn(m.M[i][0])}`, { n: 'x − średnia', zr: i => [['m', i, 0]] }), q = zKazdej('q', d, v => v * v, v => `${tn(v)}²`, { n: 'kwadraty' }); return [rzad(x, pWiersze('średnia', 3), m, 'odejmij', d), rzad('kwadrat', q, pWiersze('średnia', 3), srPrawo('y', q))]; },
     opis: () => 'correction=0 znaczy „dziel przez liczbę elementów”. Domyślnie PyTorch dzieli przez o jeden mniej, a LayerNorm liczy właśnie tak jak tutaj. Pierwiastek z wariancji to odchylenie standardowe, <code>std</code>.',
-    gpt: 'Drugi krok w LayerNorm, zaraz po średniej.' },
+    gpt: 'W MiniGPT jej nie ma. Używa jej LayerNorm ze starszych modeli, zaraz po średniej.' },
   { id: 'max', t: 'max', gr: 'zbierz', krotko: 'Największa liczba w każdym wierszu.', kod: () => 'y = x.max(dim=-1).values', dane: () => ({ x: P.fu.x }),
     rys: () => { const naj = P.fu.x.map(r => r.indexOf(Math.max(...r))), x = fX({ zazn: (i, j) => naj[i] === j }); return [rzad(x, pWiersze('największa', 3), { k: 'y', v: 'k', M: naj.map((j, i) => [x.M[i][j]]), z(i) { return [`największa liczba w wierszu ${i} ${ro(this.M[i][0])}`, [['x', i, naj[i]]]]; } })]; },
     opis: () => 'max(dim=…) oddaje dwie rzeczy naraz: <code>values</code>, czyli same liczby, i <code>indices</code>, czyli ich miejsca. Miejsca daje też następna funkcja, argmax.' },
@@ -268,16 +268,16 @@ const FU = [
     rys: w => { if (w.e) { const x = fX(); return [rzad(x, 'exp', expT('y', x))]; } const p = { k: 'p', M: P.fu.x.map(smT), wie: FU_W }; return [rzad(p, 'log', zKazdej('y', p, Math.log, v => `log(${tl(v, 3)})`))]; },
     opis: w => (w.e ? 'Wynik jest zawsze dodatni. exp(0) = 1, liczby ujemne lądują między 0 a 1, a dodatnie szybko rosną.' : 'Tutaj na wejściu stoją prawdopodobieństwa. log(1) = 0, a im bliżej zera, tym mocniej na minus. Dlatego −log dobrze mierzy pomyłkę: pewność daje 0, a mała szansa dużą karę.'),
     gpt: 'exp jest pierwszym krokiem softmaxu, a log siedzi w funkcji straty.' },
-  { id: 'relu', t: 'relu, gelu', gr: 'osobno', krotko: 'Funkcje aktywacji. Przepuszczają liczby dodatnie, a ujemne gaszą.',
-    war: [{ t: 'gelu', f: v => gelu(v) }, { t: 'relu', f: v => Math.max(0, v) }], kod: w => `y = F.${w.t}(x)`, dane: () => ({ x: P.fu.x }),
+  { id: 'relu', t: 'silu, gelu, relu', gr: 'osobno', krotko: 'Funkcje aktywacji. Przepuszczają liczby dodatnie, a ujemne gaszą.',
+    war: [{ t: 'silu', f: v => silu(v) }, { t: 'gelu', f: v => gelu(v) }, { t: 'relu', f: v => Math.max(0, v) }], kod: w => `y = F.${w.t}(x)`, dane: () => ({ x: P.fu.x }),
     rys: w => { const x = fX(); return [rzad(x, w.t, zKazdej('y', x, w.f, v => `${w.t}(${tl(v)})`))]; },
-    opis: w => (w.t === 'relu' ? 'relu(x) to większa z liczb: x albo 0.' : 'gelu wygina się łagodnie: duże liczby zostawia prawie bez zmian, a małe ujemne zamienia na wartości tuż poniżej zera.'), gpt: 'MLP w każdym bloku używa gelu, na każdej ze 128 liczb osobno.' },
+    opis: w => (w.t === 'relu' ? 'relu(x) to większa z liczb: x albo 0.' : w.t === 'silu' ? 'silu(x) to x razy sigmoid(x). Wygina się łagodnie: duże liczby zostawia prawie bez zmian, a ujemne zamienia na wartości tuż poniżej zera.' : 'gelu wygląda prawie jak silu, tylko szybciej schodzi do zera. Używały jej GPT-2 i GPT-3.'), gpt: 'MLP w każdym bloku używa silu jako bramki, na każdej z 64 liczb osobno.' },
   { id: 'maska', t: 'masked_fill', gr: 'osobno', krotko: 'Wpisuje podaną liczbę wszędzie tam, gdzie warunek jest prawdziwy. Resztę zostawia.', kod: () => 'maska = torch.ones(3, 3).tril()\ny = s.masked_fill(maska == 0, float("-inf"))', dane: () => ({ s: P.fu.s }),
     rys: () => { const s = fS({ kol: undefined }), m = { k: 'maska', neu: true, M: mapM(s.M, (_, i, j) => +(j <= i)) }; return [rzad(s, { znak: 'i' }, m, 'zakryj zera', { k: 'y', M: mapM(s.M, (v, i, j) => (j <= i ? v : -Infinity)), z: (i, j) => [j <= i ? `w masce stoi 1, więc liczba zostaje: <b>${tl(s.M[i][j])}</b>` : 'w masce stoi 0, więc wpisujemy <b>−∞</b>', [['s', i, j], ['maska', i, j]]] })]; },
     opis: () => 'Wiersz to token, który pyta, kolumna to token, na który patrzy. Nad przekątną są tokeny z przyszłości. Po softmaksie −∞ zamienia się dokładnie w 0.', gpt: 'Maska przyczynowa w atencji: token nie może podglądać następnych.' },
   { id: 'dropout', t: 'dropout', gr: 'osobno', krotko: 'W czasie treningu zeruje losowo wybrane liczby, a pozostałe trochę powiększa, żeby średnia się nie zmieniła.', kod: () => 'maska = (torch.rand(3, 4) > 0.25).float()\ny = x * maska / (1 - 0.25)      # to samo robi F.dropout(x, p=0.25)', dane: () => ({ x: P.fu.x, maska: FU_MASKA }),
     rys: () => { const x = fX(), m = { k: 'maska', neu: true, M: FU_MASKA }; return [rzad(x, { znak: '⊙' }, m, '÷ 0,75', zPary('y', x, m, (a, b) => a * b / 0.75, '·', { z(i, j) { return [`${tl(x.M[i][j])} · ${m.M[i][j]} ÷ 0,75 ${ro(this.M[i][j])}`, [['x', i, j], ['maska', i, j]]]; } }))]; },
-    opis: () => 'Maska jest za każdym razem inna. Tutaj pokazujemy jedno przykładowe losowanie. Gdy model już pisze, dropout jest wyłączony i nic nie robi.', gpt: 'Jest w kodzie, ale ustawiony na 0: tak mały model go nie potrzebuje.' },
+    opis: () => 'Maska jest za każdym razem inna. Tutaj pokazujemy jedno przykładowe losowanie. Gdy model już pisze, dropout jest wyłączony i nic nie robi.', gpt: 'Nie ma go: model jest za mały, żeby wkuwać tekst na pamięć. W dużych modelach często też się go pomija.' },
 
   // ----- cały wiersz naraz
   { id: 'softmax', t: 'softmax', gr: 'wiersz', krotko: 'Zamienia dowolne liczby na dodatnie, które dają razem 1. Trzy kroki: exp, suma, dzielenie.',
@@ -289,8 +289,8 @@ const FU = [
     },
     opis: w => (w.d ? 'dim=-1: każdy wiersz liczy się osobno i daje razem 1. Największa liczba dostaje najwięcej, ale mniejsze też coś dostają.' : 'dim=0: teraz do 1 sumuje się każda kolumna. Kształt wyniku jest ten sam, więc pomylonego dim łatwo nie zauważyć.'),
     gpt: 'Dwa miejsca: wagi atencji i prawdopodobieństwa następnego tokenu. Więcej na stronie <a href="#softmax">Softmax i temperatura</a>.' },
-  { id: 'layernorm', t: 'LayerNorm', gr: 'wiersz', krotko: 'Wyrównuje skalę każdego wektora: odejmuje jego średnią i dzieli przez odchylenie standardowe. Każdy token osobno.',
-    war: [{ t: 'bez wag' }, { t: 'z wagami γ i β', g: true }, { t: 'RMSNorm', r: true }], dane: w => (w.g ? { x: P.fu.x, g: FU_G, b: FU_BE } : { x: P.fu.x }),
+  { id: 'layernorm', t: 'RMSNorm, LayerNorm', gr: 'wiersz', krotko: 'Wyrównuje skalę każdego wektora, każdy token osobno. RMSNorm dzieli przez pierwiastek ze średniej kwadratów, a starszy LayerNorm najpierw odejmuje jeszcze średnią.',
+    war: [{ t: 'RMSNorm', r: true }, { t: 'LayerNorm bez wag' }, { t: 'LayerNorm z wagami γ i β', g: true }], dane: w => (w.g ? { x: P.fu.x, g: FU_G, b: FU_BE } : { x: P.fu.x }),
     kod: w => (w.r ? 'y = x / x.pow(2).mean(dim=-1, keepdim=True).sqrt()' : w.g ? 'y = F.layer_norm(x, (4,), g, b)      # to liczy nn.LayerNorm(4)' : 'y = F.layer_norm(x, (4,))'),
     rys: w => {
       const x = fX(), dziel = (k, A, v, o) => zKazdej(k, A, (a, i) => a / (Math.sqrt(v.M[i][0] + (w.r ? 0 : 1e-5)) || 1), (a, i) => `${tl(a, 3)} ÷ √${tl(v.M[i][0], 3)}`, { zr: i => [[v.k, i, 0]], ...o });
@@ -301,8 +301,8 @@ const FU = [
       if (w.g) { const g = { k: 'g', n: 'γ', v: 'r', M: [FU_G] }, b = { k: 'b', n: 'β', v: 'r', M: [FU_BE] }; r.push(rzad(g, { znak: 'i' }, b), rzad('razy γ, plus β', zKazdej('y', n, (a, i, j) => a * FU_G[j] + FU_BE[j], (a, i, j) => `${tl(a, 3)} · ${tn(FU_G[j])} + ${tn(FU_BE[j])}`, { zr: (i, j) => [['g', 0, j], ['b', 0, j]] }))); }
       return r;
     },
-    opis: w => (w.r ? 'Prostsza wersja z nowszych modeli, na przykład z Llamy: nie odejmuje średniej, tylko dzieli przez pierwiastek ze średniej kwadratów.' : w.g ? 'Po wyrównaniu każda kolumna ma jeszcze własny mnożnik γ i przesunięcie β. To jedyne liczby, których LayerNorm się uczy. Na starcie γ to same jedynki, a β same zera.' : 'Po tym kroku każdy wiersz ma średnią 0 i odchylenie 1. Do wariancji dodaje się jeszcze 0,00001, żeby nigdy nie dzielić przez zero.'),
-    gpt: 'Przed atencją, przed MLP i na samym końcu. Tam wektor ma 32 liczby zamiast czterech, więc dzieli się przez 32.' },
+    opis: w => (w.r ? 'Tak liczy MiniGPT i większość nowych modeli, na przykład Llama. W modelu dochodzi jeszcze jedno: każda kolumna mnoży się przez swoją wyuczoną wagę g, a do średniej dodaje się 0,00001, żeby nigdy nie dzielić przez zero.' : w.g ? 'Po wyrównaniu każda kolumna ma jeszcze własny mnożnik γ i przesunięcie β. To jedyne liczby, których LayerNorm się uczy. Na starcie γ to same jedynki, a β same zera.' : 'Po tym kroku każdy wiersz ma średnią 0 i odchylenie 1. Do wariancji dodaje się jeszcze 0,00001, żeby nigdy nie dzielić przez zero.'),
+    gpt: 'RMSNorm stoi przed atencją, przed MLP i na samym końcu. Tam wektor ma 32 liczby zamiast czterech, więc dzieli się przez 32.' },
   { id: 'cross', t: 'cross_entropy', gr: 'wiersz', krotko: 'Strata: jak bardzo model się pomylił. Bierze prawdopodobieństwo właściwego tokenu i liczy z niego −log.', kod: () => 'y = F.cross_entropy(x, cel)', dane: () => ({ x: P.fu.x, cel: FU_CEL }),
     rys: () => { const x = fX({ kol: ['0', '1', '2', '3'] }), p = softW('p', x, { zazn: (i, j) => FU_CEL[i] === j, kol: x.kol }), c = { k: 'cel', v: 'k', neu: true, wie: FU_W, M: kolumna(FU_CEL) }, b = { k: 'pc', n: 'p[cel]', v: 'k', M: FU_CEL.map((j, i) => [p.M[i][j]]), z(i) { return [`z wiersza ${i} liczba numer ${FU_CEL[i]} ${ro(this.M[i][0])}`, [['p', i, FU_CEL[i]], ['cel', i, 0]]]; } }, l = zKazdej('l', b, v => -Math.log(v), v => `−log(${tl(v, 3)})`, { n: 'kary' });
       return [rzad(x, pWiersze('softmax', 3), p), rzad(c, 'wybierz z p', b, '−log', l, 'średnia', { k: 'y', v: 's', M: [[sumaT(l.M.flat()) / 3]], z() { return [`(${plusy(l.M.flat())}) ÷ 3 ${ro(this.M[0][0])}`, poKolumnie('l', 0, 3)]; } })]; },
@@ -319,12 +319,12 @@ const FU = [
   // ----- dwie tabele
   { id: 'dodaj', t: 'x + p, x * p', gr: 'dwie', krotko: 'Dwie tabele o tym samym kształcie: liczby z tych samych miejsc.',
     war: [{ t: 'x + p', z: '+', o: 'dodaj', f: (a, b) => a + b }, { t: 'x * p', z: '·', o: 'pary razy', f: (a, b) => a * b }], kod: w => `y = ${w.t}`, dane: () => ({ x: P.fu.x, p: P.fu.p }),
-    rys: w => { const x = fX(), p = { k: 'p', M: P.fu.p }; return [rzad(x, { znak: w.z }, p), rzad(w.o, zPary('y', x, p, w.f, w.z))]; }, gpt: 'Embedding tokenu plus embedding pozycji, a w każdym bloku <code>x = x + …</code>: poprawka dodana do tego, co już było.' },
+    rys: w => { const x = fX(), p = { k: 'p', M: P.fu.p }; return [rzad(x, { znak: w.z }, p), rzad(w.o, zPary('y', x, p, w.f, w.z))]; }, gpt: 'W każdym bloku <code>x = x + …</code>: poprawka dodana do tego, co już było. Mnożenie parami łączy w MLP bramkę z cechą.' },
   { id: 'broad', t: 'broadcasting', gr: 'dwie', krotko: 'Gdy kształty się różnią, PyTorch powtarza mniejszą tabelę, aż będzie pasować.',
     war: [{ t: 'x + b', k: true }, { t: 'x - m' }], kod: w => (w.k ? 'y = x + b      # [3, 4] + [4]' : 'm = x.mean(dim=-1, keepdim=True)\ny = x - m      # [3, 4] - [3, 1]'), dane: w => (w.k ? { x: P.fu.x, b: FU_G } : { x: P.fu.x }),
     rys: w => { const x = fX(), b = w.k ? { k: 'b', v: 'r', M: [FU_G] } : { ...srPrawo('m', x), v: undefined }, d = { k: 'd', n: w.k ? 'b powtórzone' : 'm powtórzone', duch: true, M: x.M.map((r, i) => r.map((_, j) => (w.k ? FU_G[j] : b.M[i][0]))), z(i, j) { return [`ta sama liczba ${w.k ? `b[${j}]` : `m[${i}, 0]`}, użyta jeszcze raz: ${tl(this.M[i][j], 3)}`, [w.k ? ['b', 0, j] : ['m', i, 0]]]; } }, y = zPary('y', x, d, w.k ? (p, q) => p + q : (p, q) => p - q, w.k ? '+' : '−');
       return w.k ? [rzad(b, 'powtórz w dół', d), rzad(x, { znak: '+' }, 'dodaj', y)] : [rzad(x, pWiersze('średnia', 3), b, 'powtórz w prawo', d), rzad('x − m', y)]; },
-    opis: w => `Tabela z przerywaną ramką nie zajmuje pamięci, PyTorch tylko czyta te same liczby wiele razy. Kształty porównuje od prawej: brakujący wymiar albo wymiar o długości 1 wolno powtórzyć. ${w.k ? 'Tu brakuje wierszy, więc b trafia do każdego.' : 'Tu m ma jedną kolumnę, więc powtarza się w prawo.'}`, gpt: 'Bias w każdej warstwie i odejmowanie średniej w LayerNorm.' },
+    opis: w => `Tabela z przerywaną ramką nie zajmuje pamięci, PyTorch tylko czyta te same liczby wiele razy. Kształty porównuje od prawej: brakujący wymiar albo wymiar o długości 1 wolno powtórzyć. ${w.k ? 'Tu brakuje wierszy, więc b trafia do każdego.' : 'Tu m ma jedną kolumnę, więc powtarza się w prawo.'}`, gpt: 'Maska [T, T] w atencji, kąty obrotu [T, 8] i wagi g w RMSNorm.' },
   { id: 'matmul', t: 'x @ w', gr: 'dwie', krotko: 'Mnożenie macierzy: każdy wiersz z lewej spotyka się z każdą kolumną z góry. Pary razy i dodaj.',
     war: [{ t: 'x @ w' }, { t: 'x @ x.T', t2: true }], kod: w => `y = ${w.t}`, dane: w => (w.t2 ? { x: P.fu.x } : { x: P.fu.x, w: FU_WB }),
     rys: w => { const x = fX(), b = w.t2 ? przepisz('xt', tb_transp(P.fu.x), (i, j) => ['x', j, i], { n: 'x.T', kol: FU_W }) : { k: 'w', M: FU_WB }; return [krzyz(x, b, iloczynMac('y', x, b))]; },
@@ -333,7 +333,7 @@ const FU = [
   // ----- wybieranie i układanie
   { id: 'embedding', t: 'E[idx], embedding', gr: 'uklad', krotko: 'Lista numerów wybiera wiersze z tabeli. Nic się nie liczy, liczby są tylko przepisywane.', kod: () => 'y = E[idx]      # to samo robi nn.Embedding', dane: () => ({ E: FU_E, idx: [1, 2, 3] }),
     rys: () => { const I = [1, 2, 3]; return [wybor({ k: 'idx', v: 'k', neu: true, wie: FU_W, M: kolumna(I) }, { k: 'E', M: FU_E, wie: FU_E_N, blada: i => !I.includes(i) }, przepisz('y', I.map(i => FU_E[i]), (i, j) => ['E', I[i], j]))]; },
-    opis: () => 'Numer tokenu to numer wiersza. Ten sam token zawsze dostaje te same liczby, a trening je zmienia.', gpt: 'Pierwszy krok modelu: <code>tok_emb(idx)</code>. Tabela ma tam 128 wierszy po 32 liczby.' },
+    opis: () => 'Numer tokenu to numer wiersza. Ten sam token zawsze dostaje te same liczby, a trening je zmienia.', gpt: 'Pierwszy krok modelu: <code>tok_emb(idx)</code>. Tabela ma tam 160 wierszy po 32 liczby.' },
   { id: 'indeks', t: 'x[…], wybieranie', gr: 'uklad', krotko: 'Nawias kwadratowy wybiera wiersze i kolumny. Pojedynczy numer usuwa wymiar, a zakres od:do go zostawia.',
     war: [{ t: 'x[-1]', r: [2], v: 'r' }, { t: 'x[:, 1:]', c: [1, 2, 3] }, { t: 'x[:2]', r: [0, 1] }, { t: 'x[:, 0]', c: [0], v: 'k' }], kod: w => `y = ${w.t}`, dane: () => ({ x: P.fu.x }),
     rys: w => { const r = w.r ?? [0, 1, 2], c = w.c ?? [0, 1, 2, 3]; return [rzad(fX({ blada: (i, j) => !r.includes(i) || !c.includes(j) }), 'wybierz', przepisz('y', r.map(i => c.map(j => P.fu.x[i][j])), (i, j) => ['x', r[i], c[j]], { v: w.v, wie: w.v === 'r' ? undefined : r.map(i => FU_W[i]) }))]; },

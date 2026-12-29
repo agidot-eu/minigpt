@@ -3,7 +3,7 @@ Tokenizer BPE (Byte Pair Encoding) w wersji szkolnej.
 
 Model nie widzi liter ani słów, tylko liczby całkowite: identyfikatory tokenów.
 GPT-3.5 używa BPE na bajtach z ~100 tys. tokenów. Tu robimy to samo na znakach,
-z ~128 tokenami:
+ze 160 tokenami (tak samo jak w kursie, części 15 i 19):
 
   1. Na start każdy znak to osobny token.
   2. Liczymy, która para sąsiednich tokenów występuje najczęściej (np. "k" + "o").
@@ -45,7 +45,7 @@ class Tokenizer:
         self._pamiec = {}                                 # kawałek -> ids (przyspiesza)
 
     @classmethod
-    def train(cls, text: str, vocab_size: int = 128) -> "Tokenizer":
+    def train(cls, text: str, vocab_size: int = 160) -> "Tokenizer":
         vocab = sorted(set(text))                         # krok 1: same znaki
         char_id = {c: i for i, c in enumerate(vocab)}
         slowa = Counter(PODZIAL.findall(text))            # kawałek -> ile razy w tekście

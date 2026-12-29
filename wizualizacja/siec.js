@@ -3,12 +3,12 @@
 'use strict';
 
 // Zadanie: czy punkt (x1, x2) leży w kółku o promieniu 1,2. Wagi po treningu: 240 losowych punktów,
-// 250 kroków Adama (lr 0,03), entropia krzyżowa; trafność na 400 nowych punktach 97,5%.
+// 250 kroków Adama (lr 0,03), entropia krzyżowa; trafność na 400 nowych punktach 98,8%.
 // Liczone raz w Node tym samym kodem co swPrzejscie, wpisane tu, żeby strona nie trenowała przy każdym wejściu.
 const SW_WYTR = [
-  { W: [[1.07, -1.77], [-1.21, -1.84], [0.36, -0.25], [1.9, -0.02], [-1.95, 0.41], [0.32, 1.8]], b: [-0.91, -0.77, 1.43, -0.86, -0.8, -0.56] },
-  { W: [[1.3, 1.02, -0.09, 1.09, 1.64, 1.42], [1.22, 1.21, 0, 1.04, -0.71, 1.37], [1.68, 0.96, -0.32, 1.2, 0.78, 2.29], [-1.42, -1.02, 2.04, -2.96, -0.52, -0.86], [-0.54, 0.19, -0.88, 0.64, 1.88, 2.2], [1.71, 1.5, -0.44, 1.27, 1.78, 1.93]], b: [-0.68, -0.81, -0.77, 2.05, -0.62, -0.8] },
-  { W: [[0.85, 1.4, 1.51, -1.8, 1.32, 1.28], [-1.3, -0.2, -0.25, 2.46, -1.86, -1.52]], b: [-0.38, 0.38] },
+  { W: [[1.22, -1.57], [-0.75, -1.94], [-0.26, 0.15], [1.85, -0.36], [-1.99, 0.16], [0.4, 1.99]], b: [-0.98, -0.76, 0.74, -1.28, -0.72, -0.75] },
+  { W: [[0.83, 0.99, -0.45, 0.87, 1.41, 0.34], [1.06, 1.15, 0.1, 1.32, 0.92, 1.53], [1.64, 1.24, -0.25, 1.14, 1.73, 2.45], [2.7, 1.14, -1.27, 0.87, 2.66, 3.21], [0.03, 0.01, -1.31, -0.41, 1.49, 0.96], [1.33, 1.46, -0.84, 1.66, 2.17, 2.16]], b: [-0.83, -1.17, -1, -0.94, -0.73, -0.78] },
+  { W: [[0.74, 1.71, 1.75, 2.58, 1.56, 1.25], [-1.19, -0.51, -0.49, -1.92, -2.11, -1.49]], b: [-0.8, 0.8] },
 ];
 const SW_ROZ = [2, 6, 6, 2], SW_PROMIEN = 1.2, SW_ZAKRES = 2.5;
 // Wagi przed treningiem: losowe z rozkładu normalnego, skala 1/√wejść, bias 0 (ten sam start co trening).
@@ -28,7 +28,7 @@ function swPrzejscie(S, X) {
   let A = X;
   S.forEach((L, l) => {
     const Z = A.map(x => L.W.map((r, o) => r.reduce((s, v, k) => s + v * x[k], L.b[o])));
-    const ost = l === S.length - 1, Y = ost ? Z.map(z => softmax(z)) : Z.map(z => z.map(gelu));
+    const ost = l === S.length - 1, Y = ost ? Z.map(z => softmax(z)) : Z.map(z => z.map(silu));
     w.push({ X: A, Wt: L.W[0].map((_, k) => L.W.map(r => r[k])), b: L.b, Z, Y, ost });
     A = Y;
   });
@@ -88,7 +88,7 @@ function swOpisy(B) {
     o.push(ost
       ? { n: 'P', nazwa: ['P: prawdopodobieństwa', `Wynik sieci: dla każdego punktu softmax z ${nWy} logitów. Każdy wiersz sumuje się do 1.`], s: [B, nWy],
         d: [pkt('Te same punkty co w X.'), [nWy, `${nWy}: prawdopodobieństwa na punkt`, `Kolumna 1 to „poza kółkiem”, kolumna 2 to „w kółku”. Sieć odpowiada tą, która jest większa.`]] }
-      : { n: `H${k + 1}`, nazwa: [`H${k + 1}: wynik warstwy ${k + 1}`, `X${k ? ` (tu H${k})` : ''} razy W${k + 1}ᵀ, plus bias, potem GELU na każdej liczbie. Wiersz to ten sam punkt co w X, tylko opisany ${nWy} nowymi liczbami.`], s: [B, nWy],
+      : { n: `H${k + 1}`, nazwa: [`H${k + 1}: wynik warstwy ${k + 1}`, `X${k ? ` (tu H${k})` : ''} razy W${k + 1}ᵀ, plus bias, potem SiLU na każdej liczbie. Wiersz to ten sam punkt co w X, tylko opisany ${nWy} nowymi liczbami.`], s: [B, nWy],
         d: [pkt('Te same punkty co w X: każdy wiersz wejścia daje jeden wiersz wyniku.'), [nWy, `${nWy}: wyjścia ${nWy} neuronów warstwy ${k + 1}`, `Po jednej liczbie od każdego neuronu warstwy ${k + 1}. To zarazem wejścia warstwy ${k + 2}, dlatego W${k + 2}ᵀ ma ${nWy} wierszy.`]] });
   }
   return o;
@@ -111,7 +111,7 @@ function swWezly(S, x) {
       s += `<g class="sw-wz" data-l="${l}" data-j="${i}"><circle cx="${kx[l]}" cy="${yN(l, i)}" r="19" style="fill:${swKol(v, max, ost)}"/><text x="${kx[l]}" y="${yN(l, i) + 4}" text-anchor="middle">${fx(Math.abs(v) < 0.005 ? 0 : v, 2)}</text></g>`;
     });
   });
-  const nag = ['x [2]', 'h1 [6]', 'h2 [6]', 'p [2]'], pod = ['wejście', 'warstwa 1 + GELU', 'warstwa 2 + GELU', 'wyjście + softmax'];
+  const nag = ['x [2]', 'h1 [6]', 'h2 [6]', 'p [2]'], pod = ['wejście', 'warstwa 1 + SiLU', 'warstwa 2 + SiLU', 'wyjście + softmax'];
   nag.forEach((t, l) => { s += `<text x="${kx[l]}" y="28" text-anchor="middle" class="sw-wn">${t}</text><text x="${kx[l]}" y="${H0 - 10}" text-anchor="middle" class="sw-wp">${pod[l]}</text>`; });
   ['x1', 'x2'].forEach((t, i) => { s += `<text x="${kx[0] - 28}" y="${yN(0, i) + 4}" text-anchor="end" class="sw-wp">${t}</text>`; });
   ['poza kółkiem', 'w kółku'].forEach((t, i) => { s += `<text x="${kx[3] + 28}" y="${yN(3, i) + 4}" class="sw-wp">${t}</text>`; });
@@ -144,7 +144,7 @@ strona({
       Tło to odpowiedź sieci w każdym miejscu: <span class="sw-leg k1">w kółku</span>, <span class="sw-leg k0">poza kółkiem</span>, a przerywane kółko to prawdziwa granica.</p>
       <p>Przez sieć idzie naraz 8 ponumerowanych punktów, czyli macierz X o kształcie [8, 2]. <b>Kliknij punkt</b>, żeby go wybrać, a potem kliknij w inne miejsce płaszczyzny, żeby go tam przesunąć.</p>
       <div class="przelaczniki"><button class="mini${P.sw.wyt ? ' akt' : ''}" data-swyt="1">wagi po treningu</button><button class="mini${P.sw.wyt ? '' : ' akt'}" data-swyt="0">wagi losowe, przed treningiem</button><button class="mini" data-swreset>punkty od nowa</button></div>
-      <p class="mala">Sieć odpowiada dobrze dla ${traf} z 8 punktów. ${P.sw.wyt ? 'Na 400 nowych losowych punktach trafia w 97,5%.' : 'Z losowymi wagami tło jest przypadkowe: sieć jeszcze niczego nie umie.'}</p></div></div>
+      <p class="mala">Sieć odpowiada dobrze dla ${traf} z 8 punktów. ${P.sw.wyt ? 'Na 400 nowych losowych punktach trafia w 98,8%.' : 'Z losowymi wagami tło jest przypadkowe: sieć jeszcze niczego nie umie.'}</p></div></div>
 
     ${this.jeden(S, X, w, ri)}
 
@@ -154,8 +154,8 @@ strona({
     <p class="mala">Najedź na nazwę macierzy albo na liczbę w jej kształcie (albo dotknij): dymek powie, co ta liczba znaczy.</p>
     <div class="scroll"><div class="sw-ciag">${ciag.join('<span class="sw-strz">→</span>')}</div></div>
     <pre class="kod-wycinek">model = nn.Sequential(
-    nn.Linear(2, 6), nn.GELU(),   # warstwa 1: X [8, 2]  → H1 [8, 6]
-    nn.Linear(6, 6), nn.GELU(),   # warstwa 2: H1 [8, 6] → H2 [8, 6]
+    nn.Linear(2, 6), nn.SiLU(),   # warstwa 1: X [8, 2]  → H1 [8, 6]
+    nn.Linear(6, 6), nn.SiLU(),   # warstwa 2: H1 [8, 6] → H2 [8, 6]
     nn.Linear(6, 2),              # warstwa 3: H2 [8, 6] → logity [8, 2], potem softmax
 )</pre>
     ${this.rownania(w, l)}
@@ -163,7 +163,7 @@ strona({
     <h2>Jak X przechodzi w Y w jednej warstwie</h2>
     <div class="przelaczniki">${SW_NAZWY.map((t, k) => `<button class="mini${k === l ? ' akt' : ''}" data-swar="${k}">${t}</button>`).join('')}</div>
     <p>${l === 0 ? 'Wejściem pierwszej warstwy są dane: X [8, 2].' : `Wejściem warstwy ${l + 1} jest wynik warstwy ${l}: to, co tam było Y (H${l}), tu jest X.`}
-    Warstwa mnoży X przez macierz wag Wᵀ, dodaje bias b (ten sam dla każdego wiersza) i ${L.ost ? 'nie stosuje GELU: to wyjście, więc z liczb Z, czyli logitów, softmax robi prawdopodobieństwa.' : 'przepuszcza każdą liczbę przez GELU.'}
+    Warstwa mnoży X przez macierz wag Wᵀ, dodaje bias b (ten sam dla każdego wiersza) i ${L.ost ? 'nie stosuje SiLU: to wyjście, więc z liczb Z, czyli logitów, softmax robi prawdopodobieństwa.' : 'przepuszcza każdą liczbę przez SiLU.'}
     <b>Najedź na komórkę Z albo Y</b>: podświetlą się wiersz X i kolumna Wᵀ, z których powstała.</p>
     <div class="scroll"><div class="sw-scena">
       <div class="sw-mm">
@@ -173,7 +173,7 @@ strona({
         <div><p class="sw-n">${nX} <span class="ksz">[8, ${nIn}]</span> wejście</p>${swMac(L.X, { id: 'X', et, wyb: ri, seq: false })}</div>
         <div><p class="sw-n">Z = ${nX} W${l + 1}ᵀ + b${l + 1} <span class="ksz">[8, ${nOut}]</span></p>${swMac(L.Z, { id: 'Z' })}</div>
         <div></div>
-        <div><p class="sw-n">↓ ${L.ost ? 'softmax w każdym wierszu' : 'GELU na każdej liczbie'}</p><p class="sw-n">${L.ost ? 'P = softmax(Z)' : `${nY} = GELU(Z)`} <span class="ksz">[8, ${nOut}]</span> wyjście warstwy</p>${swMac(L.Y, { id: 'Y', seq: L.ost })}</div>
+        <div><p class="sw-n">↓ ${L.ost ? 'softmax w każdym wierszu' : 'SiLU na każdej liczbie'}</p><p class="sw-n">${L.ost ? 'P = softmax(Z)' : `${nY} = SiLU(Z)`} <span class="ksz">[8, ${nOut}]</span> wyjście warstwy</p>${swMac(L.Y, { id: 'Y', seq: L.ost })}</div>
       </div>
     </div></div>
     <p class="wzor sw-info" aria-live="polite">Najedź na komórkę, a tu pojawi się, jak powstała.</p>
@@ -196,16 +196,16 @@ strona({
     <p class="mala">Neurony drugiej warstwy dostają wyniki pierwszej, więc mogą łączyć kilka prostych cięć w zakrzywione obszary.</p>
     <h3>Wyjście: prawdopodobieństwo „w kółku”</h3>
     <div class="sw-mapy"><div>${swMapaNeuronu(S, 2, 1)}<span>P(w kółku)</span></div></div>
-    <p>Jedna warstwa umie tylko cięcia prostą. Dopiero złożenie warstw z nieliniową aktywacją pomiędzy daje kółko, a w dużych sieciach dowolnie złożone kształty. Bez GELU trzy warstwy dałoby się zastąpić jedną macierzą (<a href="#aktywacja">funkcja aktywacji</a>).</p>
-    <div class="wazne"><p><b>To samo w MiniGPT.</b> <a href="#mlp">MLP</a> w każdym bloku to taka sieć z jedną warstwą ukrytą: X [T, 32] → [T, 128] → GELU → [T, 32]. Tam wiersz to token, tu punkt. Cały MiniGPT to wiele takich warstw, a trening dobiera ich wagi spadkiem gradientu, tak jak tu.</p></div>
+    <p>Jedna warstwa umie tylko cięcia prostą. Dopiero złożenie warstw z nieliniową aktywacją pomiędzy daje kółko, a w dużych sieciach dowolnie złożone kształty. Bez SiLU trzy warstwy dałoby się zastąpić jedną macierzą (<a href="#aktywacja">funkcja aktywacji</a>).</p>
+    <div class="wazne"><p><b>To samo w MiniGPT.</b> <a href="#mlp">MLP</a> w każdym bloku to podobna sieć z jedną warstwą ukrytą: X [T, 32] → [T, 64] → [T, 32]. Różnica jest jedna: po SiLU wynik mnoży się jeszcze przez drugą tabelę [T, 64], policzoną z tych samych wejść (bramka i cecha). Tam wiersz to token, tu punkt. Cały MiniGPT to wiele takich warstw, a trening dobiera ich wagi spadkiem gradientu, tak jak tu.</p></div>
     ${nizej(['matmul', 'aktywacja', 'mlp', 'backprop'])}`;
   },
   // Ta sama sieć jako działania na macierzach: wzory z kształtami, kod bez nn.Sequential i równania z liczbami.
   rownania(w, l) {
     const R = SW_ROZ, B = P.sw.pkt.length, k3 = (a, b) => `[${a}, ${b}]`;
     const wz = [
-      [`H1 = GELU(X · W1ᵀ + b1)`, `${k3(B, R[0])} · ${k3(R[0], R[1])} + [${R[1]}] → ${k3(B, R[1])}`],
-      [`H2 = GELU(H1 · W2ᵀ + b2)`, `${k3(B, R[1])} · ${k3(R[1], R[2])} + [${R[2]}] → ${k3(B, R[2])}`],
+      [`H1 = SiLU(X · W1ᵀ + b1)`, `${k3(B, R[0])} · ${k3(R[0], R[1])} + [${R[1]}] → ${k3(B, R[1])}`],
+      [`H2 = SiLU(H1 · W2ᵀ + b2)`, `${k3(B, R[1])} · ${k3(R[1], R[2])} + [${R[2]}] → ${k3(B, R[2])}`],
       [`Z  = H2 · W3ᵀ + b3`, `${k3(B, R[2])} · ${k3(R[2], R[3])} + [${R[3]}] → ${k3(B, R[3])}`],
       [`P  = softmax(Z)`, `w każdym wierszu osobno  → ${k3(B, R[3])}`],
     ];
@@ -214,7 +214,7 @@ strona({
       const m = (M, nz, ksz, o = {}) => `<div class="sw-rk"><span>${nz}</span>${swMac(M, { id: `r${k}${nz}`, mini: true, ...o })}<small>${ksz}</small></div>`;
       return `<div class="sw-rown${k === l ? ' akt' : ''}" data-swar="${k}" role="button" tabindex="0" title="pokaż warstwę ${k + 1} z bliska">
         ${m(W_.X, we, k3(B, R[k]))}<b>·</b>${m(W_.Wt, `W${k + 1}ᵀ`, k3(R[k], R[k + 1]))}<b>+</b>${m([W_.b], `b${k + 1}`, `[${R[k + 1]}]`)}<b>=</b>${m(W_.Z, zN, k3(B, R[k + 1]))}
-        <b class="sw-f">${W_.ost ? 'softmax' : 'GELU'} →</b>${m(W_.Y, wyn, k3(B, R[k + 1]), { seq: W_.ost })}</div>`;
+        <b class="sw-f">${W_.ost ? 'softmax' : 'SiLU'} →</b>${m(W_.Y, wyn, k3(B, R[k + 1]), { seq: W_.ost })}</div>`;
     };
     return `<h2>To samo jako działania na macierzach</h2>
     <p><code>nn.Sequential</code> to tylko skrót. Pod spodem sieć to trzy mnożenia macierzy, trzy dodania biasu i funkcje między nimi. X to macierz danych: ${B} punktów w wierszach, po ${R[0]} liczby w każdym.</p>
@@ -226,8 +226,8 @@ strona({
 W2, b2 = model[2].weight, model[2].bias   # W2: [${R[2]}, ${R[1]}], b2: [${R[2]}]
 W3, b3 = model[4].weight, model[4].bias   # W3: [${R[3]}, ${R[2]}], b3: [${R[3]}]
 
-h1 = F.gelu(x @ W1.T + b1)     # ${wz[0][1].replace(' · ', ' @ ')}
-h2 = F.gelu(h1 @ W2.T + b2)    # ${wz[1][1].replace(' · ', ' @ ')}
+h1 = F.silu(x @ W1.T + b1)     # ${wz[0][1].replace(' · ', ' @ ')}
+h2 = F.silu(h1 @ W2.T + b2)    # ${wz[1][1].replace(' · ', ' @ ')}
 z  = h2 @ W3.T + b3            # ${wz[2][1].replace(' · ', ' @ ')}
 p  = F.softmax(z, dim=-1)      # ${k3(B, R[3])}, każdy wiersz sumuje się do 1
 
@@ -236,10 +236,10 @@ torch.allclose(z, model(x))    # True: to samo co nn.Sequential</pre>
     <h3>Jeszcze dwie rzeczy</h3>
     <ul class="punkty">
       <li><b>Bias.</b> b1 ma ${R[1]} liczb i jest dodawany do każdego z ${B} wierszy osobno. PyTorch robi to sam, przez <a href="#tensorop">broadcasting</a>.</li>
-      <li><b>Koszt.</b> ${B} · (${R[0]}·${R[1]} + ${R[1]}·${R[2]} + ${R[2]}·${R[3]}) = ${B * (R[0] * R[1] + R[1] * R[2] + R[2] * R[3])} mnożeń na cały batch. MLP w MiniGPT to dwie pierwsze linijki tego schematu: H = GELU(X W_fcᵀ + b_fc), Y = H W_projᵀ + b_proj, gdzie X ma kształt [T, 32].</li>
+      <li><b>Koszt.</b> ${B} · (${R[0]}·${R[1]} + ${R[1]}·${R[2]} + ${R[2]}·${R[3]}) = ${B * (R[0] * R[1] + R[1] * R[2] + R[2] * R[3])} mnożeń na cały batch. MLP w MiniGPT jest zbudowane podobnie: H = SiLU(X W1ᵀ) ⊙ (X W3ᵀ), Y = H W2ᵀ, gdzie X ma kształt [T, 32]. Zamiast biasu ma drugą macierz wejściową, W3.</li>
     </ul>`;
   },
-  // Batch = 1: jeden punkt jako wektor, zapis z podręcznika h = GELU(W x + b), potem przejście do batcha.
+  // Batch = 1: jeden punkt jako wektor, zapis z podręcznika h = SiLU(W x + b), potem przejście do batcha.
   jeden(S, X, w, ri) {
     const R = SW_ROZ, x = X[ri], kol = v => v.map(a => [a]), B = X.length;
     const w1 = swPrzejscie(S, [x]);
@@ -248,25 +248,25 @@ torch.allclose(z, model(x))    # True: to samo co nn.Sequential</pre>
       const m = (M, nz, ksz, o = {}) => `<div class="sw-rk"><span>${nz}</span>${swMac(M, { id: `j${k}${nz}`, ...o })}<small>${ksz}</small></div>`;
       return `<div class="sw-rown sw-wek">
         ${m(S[k].W, `W${k + 1}`, `[${R[k + 1]}, ${R[k]}]`)}<b>·</b>${m(kol(W_.X[0]), nX, `[${R[k]}]`)}<b>+</b>${m(kol(S[k].b), `b${k + 1}`, `[${R[k + 1]}]`)}<b>=</b>${m(kol(W_.Z[0]), nZ, `[${R[k + 1]}]`)}
-        <b class="sw-f">${W_.ost ? 'softmax' : 'GELU'} →</b>${m(kol(W_.Y[0]), nY, `[${R[k + 1]}]`, { seq: W_.ost })}</div>`;
+        <b class="sw-f">${W_.ost ? 'softmax' : 'SiLU'} →</b>${m(kol(W_.Y[0]), nY, `[${R[k + 1]}]`, { seq: W_.ost })}</div>`;
     };
     const H1 = w[0].Y, H1t = H1[0].map((_, j) => H1.map(r => r[j]));
     return `<h2>Najpierw jeden punkt (batch = 1)</h2>
-    <p>Tak sieć wygląda w podręczniku: wchodzi jeden punkt, czyli wektor x o ${R[0]} liczbach, a każda warstwa liczy <b>h = GELU(W x + b)</b>. Wagi W1 mają tu kształt [${R[1]}, ${R[0]}] i nie trzeba ich obracać. Poniżej punkt ${ri + 1} (x1 = ${fx(x[0], 1)}, x2 = ${fx(x[1], 1)}); inny wybierzesz, klikając punkt na płaszczyźnie wyżej.</p>
+    <p>Tak sieć wygląda w podręczniku: wchodzi jeden punkt, czyli wektor x o ${R[0]} liczbach, a każda warstwa liczy <b>h = SiLU(W x + b)</b>. Wagi W1 mają tu kształt [${R[1]}, ${R[0]}] i nie trzeba ich obracać. Poniżej punkt ${ri + 1} (x1 = ${fx(x[0], 1)}, x2 = ${fx(x[1], 1)}); inny wybierzesz, klikając punkt na płaszczyźnie wyżej.</p>
     ${swWezly(S, x)}
     <p class="wzor sw-winfo" aria-live="polite">Najedź na neuron (kółko), a tu pojawi się, jak go policzyć.</p>
     <p>Każde kółko to liczba, każda linia to waga: grubość to jej wielkość, kolor to znak. Wszystkich połączeń jest ${R[0]}·${R[1]} + ${R[1]}·${R[2]} + ${R[2]}·${R[3]} = ${R[0] * R[1] + R[1] * R[2] + R[2] * R[3]}. Te same liczby jako wektory i macierze, kolumna to wektor:</p>
     <div class="scroll"><div class="sw-rowny">${w1.map(linia).join('')}</div></div>
     <pre class="kod-wycinek">x = torch.tensor([${x[0].toFixed(1)}, ${x[1].toFixed(1)}])   # jeden punkt: wektor [${R[0]}]
-h1 = F.gelu(W1 @ x + b1)       # [${R[1]}, ${R[0]}] @ [${R[0]}] + [${R[1]}] → [${R[1]}]
-h2 = F.gelu(W2 @ h1 + b2)      # [${R[2]}, ${R[1]}] @ [${R[1]}] + [${R[2]}] → [${R[2]}]
+h1 = F.silu(W1 @ x + b1)       # [${R[1]}, ${R[0]}] @ [${R[0]}] + [${R[1]}] → [${R[1]}]
+h2 = F.silu(W2 @ h1 + b2)      # [${R[2]}, ${R[1]}] @ [${R[1]}] + [${R[2]}] → [${R[2]}]
 z  = W3 @ h2 + b3              # [${R[3]}, ${R[2]}] @ [${R[2]}] + [${R[3]}] → [${R[3]}]
 p  = F.softmax(z, dim=-1)      # [${R[3]}]: prawdopodobieństwa poza kółkiem i w kółku
 
 model(x)                       # nn.Linear przyjmuje też sam wektor: wynik [${R[3]}], ten sam co z</pre>
 
     <h2>Z jednego punktu na batch</h2>
-    <p>Żeby policzyć ${B} punktów, można ${B} razy powtórzyć to samo. Ułóżmy wyniki h1 wszystkich punktów jako kolumny obok siebie: wychodzi macierz GELU(W1 Xᵀ + b1) o kształcie [${R[1]}, ${B}], kolumna na punkt, bo punkty x też stoją wtedy w kolumnach Xᵀ. PyTorch woli punkty w wierszach, więc tę tabelę obraca i liczy H1 = GELU(X W1ᵀ + b1) [${B}, ${R[1]}], wiersz na punkt. To te same liczby, tylko obrócone; obwódka to punkt ${ri + 1}.</p>
+    <p>Żeby policzyć ${B} punktów, można ${B} razy powtórzyć to samo. Ułóżmy wyniki h1 wszystkich punktów jako kolumny obok siebie: wychodzi macierz SiLU(W1 Xᵀ + b1) o kształcie [${R[1]}, ${B}], kolumna na punkt, bo punkty x też stoją wtedy w kolumnach Xᵀ. PyTorch woli punkty w wierszach, więc tę tabelę obraca i liczy H1 = SiLU(X W1ᵀ + b1) [${B}, ${R[1]}], wiersz na punkt. To te same liczby, tylko obrócone; obwódka to punkt ${ri + 1}.</p>
     <div class="scroll"><div class="sw-rown sw-most">
       <div class="sw-rk"><span>${B} × h1, kolumna na punkt</span>${swMac(H1t, { id: 'mostA', mini: true, zk: ri })}<small>[${R[1]}, ${B}]</small></div>
       <b class="sw-f">obrót →</b>
@@ -276,7 +276,7 @@ model(x)                       # nn.Linear przyjmuje też sam wektor: wynik [${R
       <ul class="punkty">
         <li><b>Szybkość.</b> Jedno mnożenie [${B}, ${R[0]}] @ [${R[0]}, ${R[1]}] zamiast ${B} mnożeń macierzy przez wektor. Wagi czyta się z pamięci raz dla całego batcha, a GPU (i procesor z biblioteką BLAS) liczy jedną dużą macierz dużo wydajniej niż wiele małych. Serwery LLM tak samo łączą pytania wielu ludzi w jeden batch.</li>
         <li><b>Trening.</b> Strata i gradient to średnia z całego batcha, więc krok wag nie zależy od jednego, przypadkowego przykładu. W MiniGPT jeden krok to średnia z 32 okien po 64 tokeny, czyli 2048 przykładów.</li>
-        <li><b>Matematyka się nie zmienia.</b> Każdy wiersz liczy się osobno, tymi samymi wagami: wynik punktu w batchu jest taki sam jak przy batch = 1. Wyjątkiem są warstwy, które celowo mieszają przykłady, jak BatchNorm. Transformery używają LayerNorm, który działa na każdym tokenie osobno.</li>
+        <li><b>Matematyka się nie zmienia.</b> Każdy wiersz liczy się osobno, tymi samymi wagami: wynik punktu w batchu jest taki sam jak przy batch = 1. Wyjątkiem są warstwy, które celowo mieszają przykłady, jak BatchNorm. Transformery używają RMSNorm albo LayerNorm, które działają na każdym tokenie osobno.</li>
         <li><b>Skąd tensory.</b> Batch dokłada jeden wymiar z przodu: wektor [${R[0]}] zmienia się w macierz [${B}, ${R[0]}]. W LLM macierz jest już przy batch = 1, bo tekst ma wiele tokenów: [T, 32]. Z batchem wychodzi tensor [B, T, 32], a atencja z głowami to [B, H, T, T].</li>
       </ul></div>`;
   },
@@ -299,7 +299,7 @@ model(x)                       # nn.Linear przyjmuje też sam wektor: wynik [${R
     <p>W1 jest zapisana jako [${nOut}, ${nIn}]: <code>nn.Linear(${nIn}, ${nOut})</code> trzyma wagi jako [wyjście, wejście], wiersz na neuron. Przy mnożeniu [m, k] @ [k, n] wewnętrzne k musi być równe, a X ma punkty w wierszach, po ${nIn} liczby. Porównaj trzy zapisy tego samego mnożenia:</p>
     <div class="sw-przyp">${przyp.map(x => `<div class="sw-pr${x.ok ? '' : ' zle'}"><p class="sw-pr-kod"><code>${x.kod}</code> <span>${x.ok ? 'działa' : 'błąd kształtów'}</span></p>${x.r}<p>${x.o}</p></div>`).join('')}</div>
     <p><b>To tylko umowa.</b> Wagi można trzymać od razu jako [${nIn}, ${nOut}] i liczyć <code>X @ W</code> bez transpozycji. Tak robią Keras i JAX (Flax), a wynik jest identyczny. PyTorch wybrał [wyjście, wejście], bo wtedy wiersz macierzy to jeden neuron, tak jak we wzorze h = W x. Transpozycja nic nie kosztuje: <code>.T</code> niczego nie kopiuje, tylko mówi funkcji mnożenia, w jakiej kolejności czytać liczby (<a href="#tensorop">operacje na tensorach</a>).</p>
-    <p><b>W MiniGPT ta umowa się przydaje.</b> Tabela tokenów ma kształt [${V}, ${C}]: wiersz na token. To jest dokładnie [wyjście, wejście] dla warstwy logitów ${C} → ${V}, więc <code>lm_head</code> używa tej samej macierzy bez przestawiania (weight tying), a logity to <code>x @ tok_emb.T</code>.</p>`;
+    <p><b>W MiniGPT ta umowa się przydaje.</b> Tabela tokenów ma kształt [${V}, ${C}]: wiersz na token. To jest dokładnie [wyjście, wejście] dla warstwy logitów ${C} → ${V}, więc <code>lm_head</code> ma taką samą tabelę, tylko z własnymi wagami, a logity to <code>x @ lm_head.weight.T</code>. GPT-2 brał w tym miejscu po prostu tabelę tokenów, bez przestawiania (weight tying).</p>`;
   },
   po(el) {
     const ustaw = f => () => { f(); odswiez(); };
@@ -340,7 +340,7 @@ model(x)                       # nn.Linear przyjmuje też sam wektor: wynik [${R
         const Wl = S1[l - 1].W[j], prev = war[l - 1], z = w1[l - 1].Z[0][j], b = S1[l - 1].b[j], ost = l === SW_ROZ.length - 1;
         const suma = prev.map((v, k) => `${np(Wl[k])}·${np(v)}`).join(' + ') + ` + ${np(b)}`;
         winfo.innerHTML = ost ? `z${j + 1} = ${suma} = <b>${fx(z, 3)}</b>&emsp;p = softmax(z)${j + 1} = <b>${fx(war[l][j], 3)}</b>`
-          : `h${l}[${j + 1}] = GELU(${suma}) = GELU(${fx(z, 3)}) = <b>${fx(war[l][j], 3)}</b>`;
+          : `h${l}[${j + 1}] = SiLU(${suma}) = SiLU(${fx(z, 3)}) = <b>${fx(war[l][j], 3)}</b>`;
       };
       wz.onmouseover = pokazW; wz.onclick = pokazW; wz.onmouseleave = zgas;
     }
@@ -362,7 +362,7 @@ model(x)                       # nn.Linear przyjmuje też sam wektor: wynik [${R
         const iloczyny = L.X[r].map((x, q) => `${fx(x, 2)}·${L.Wt[q][k] < 0 ? `(${fx(L.Wt[q][k], 2)})` : fx(L.Wt[q][k], 2)}`).join(' + ');
         const z = L.Z[r][k];
         info.innerHTML = `z[${r + 1}, ${k + 1}] = ${iloczyny} + ${L.b[k] < 0 ? `(${fx(L.b[k], 2)})` : fx(L.b[k], 2)} = <b>${fx(z, 3)}</b>&emsp;` +
-          (L.ost ? `p = exp(z${k + 1}) / (exp(z1) + exp(z2)) = <b>${fx(L.Y[r][k], 3)}</b>` : `GELU(${fx(z, 3)}) = <b>${fx(L.Y[r][k], 3)}</b>`);
+          (L.ost ? `p = exp(z${k + 1}) / (exp(z1) + exp(z2)) = <b>${fx(L.Y[r][k], 3)}</b>` : `SiLU(${fx(z, 3)}) = <b>${fx(L.Y[r][k], 3)}</b>`);
       } else if (m === 'X') {
         zaznacz(`[data-m="W"][data-wr="${k}"]`, 'zr'); zaznacz(`[data-m="Z"][data-wr="${r}"]`, 'zr');
         info.innerHTML = `${nX}[${r + 1}, ${k + 1}] = ${fx(L.X[r][k], 3)}: mnoży się przez wiersz ${k + 1} macierzy Wᵀ i trafia do każdej liczby wiersza ${r + 1} w Z`;

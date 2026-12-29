@@ -143,7 +143,7 @@ function rysujWykres(el, { serie, o }) {
   const os = [];
   const ticks = (a, b, n) => { const st = (b - a) / n; return Array.from({ length: n + 1 }, (_, i) => a + i * st); };
   ticks(y0, y1, 4).forEach(y => os.push(`<line x1="${m.l}" x2="${W_ - m.r}" y1="${Y(y)}" y2="${Y(y)}" class="siatka"/><text x="${m.l - 6}" y="${Y(y) + 4}" text-anchor="end">${fx(y, y1 - y0 < 2 ? 2 : 1)}</text>`));
-  ticks(x0, x1, Math.min(5, Math.max(1, Math.round(W_ / 140)))).forEach(x => os.push(`<text x="${X(x)}" y="${H_ - 8}" text-anchor="middle">${o.fx ? o.fx(x) : Math.round(x)}</text>`));
+  ticks(x0, x1, Math.min(5, Math.max(1, Math.round(W_ / 140)))).forEach(x => os.push(`<text x="${X(x)}" y="${H_ - 8}" text-anchor="${X(x) > W_ - m.r - 12 ? 'end' : 'middle'}">${o.fx ? o.fx(x) : Math.round(x)}</text>`));
   (o.linie || []).forEach(l => os.push(`<line x1="${m.l}" x2="${W_ - m.r}" y1="${Y(l.y)}" y2="${Y(l.y)}" class="ref"/><text x="${W_ - m.r}" y="${Y(l.y) - 5}" text-anchor="end" class="ref-t">${esc(l.opis)}</text>`));
   const sv = serie.map(s => {
     const d = s.bez ? '' : s.p.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');

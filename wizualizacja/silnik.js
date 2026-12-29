@@ -5,7 +5,7 @@
 
 const SLAD = window.SLAD;
 const CFG = SLAD.config;
-const C = CFG.n_embd, NH = CFG.n_head, HD = C / NH, V = CFG.vocab_size, NL = CFG.n_layer, BLOK = CFG.block_size;
+const C = CFG.n_embd, NH = CFG.n_head, HD = C / NH, V = CFG.vocab_size, NL = CFG.n_layer, BLOK = CFG.block_size, NM = CFG.n_hidden;
 
 // ---------- tensory: {s: kształt, d: Float32Array}, układ wierszowy ----------
 const ten = (s, d) => ({ s, d: d || new Float32Array(s.reduce((a, b) => a * b, 1)) });
@@ -13,7 +13,6 @@ const zJson = t => ({ s: t.s, d: Float32Array.from(t.d, x => (x === null ? -Infi
 
 const W = {};
 for (const [n, t] of Object.entries(SLAD.wagi)) W[n] = zJson(t);
-W['lm_head.weight'] = W['tok_emb.weight'];     // ta sama macierz (weight tying)
 
 // fragment tensora: macierz [R, K] z tensora [A, R, K] dla indeksu a
 const plaster = (t, a) => {
@@ -38,26 +37,31 @@ function linear(x, w, b) {
   return y;
 }
 
-function layernorm(x, g, b, eps = 1e-5) {
+// RMSNorm z model.py: dziel przez pierwiastek ze średniej kwadratów, potem mnóż przez wagi g
+function rmsnorm(x, g, eps = 1e-5) {
   const [T, n] = x.s, y = ten([T, n]);
   for (let t = 0; t < T; t++) {
-    let mu = 0, va = 0;
-    for (let i = 0; i < n; i++) mu += x.d[t * n + i];
-    mu /= n;
-    for (let i = 0; i < n; i++) va += (x.d[t * n + i] - mu) ** 2;
-    va /= n;
-    const r = 1 / Math.sqrt(va + eps);
-    for (let i = 0; i < n; i++) y.d[t * n + i] = (x.d[t * n + i] - mu) * r * g.d[i] + b.d[i];
+    let kw = 0;
+    for (let i = 0; i < n; i++) kw += x.d[t * n + i] ** 2;
+    const r = 1 / Math.sqrt(kw / n + eps);
+    for (let i = 0; i < n; i++) y.d[t * n + i] = x.d[t * n + i] * r * g.d[i];
   }
   return y;
 }
 
-function erf(x) {   // przybliżenie Abramowitza i Stegun 7.1.26, błąd < 2e-7
-  const z = Math.abs(x), t = 1 / (1 + 0.3275911 * z);
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z);
-  return x < 0 ? -y : y;
+// RoPE: każda para liczb głowy to punkt na płaszczyźnie, obrócony o kąt pozycja * prędkość pary
+const PREDKOSC = Array.from({ length: HD / 2 }, (_, p) => 100 ** (-p / (HD / 2)));
+function rope(x, start) {
+  const [H, T, D] = x.s, y = ten(x.s);
+  for (let h = 0; h < H; h++) for (let t = 0; t < T; t++) for (let p = 0; p < D / 2; p++) {
+    const j = (h * T + t) * D + 2 * p, kat = (start + t) * PREDKOSC[p], c = Math.cos(kat), s = Math.sin(kat);
+    y.d[j] = x.d[j] * c - x.d[j + 1] * s;
+    y.d[j + 1] = x.d[j] * s + x.d[j + 1] * c;
+  }
+  return y;
 }
-const gelu = x => 0.5 * x * (1 + erf(x / Math.SQRT2));    // nn.GELU() w PyTorchu (dokładna wersja)
+const silu = x => x / (1 + Math.exp(-x));      // F.silu w PyTorchu: x razy sigmoid(x)
+
 const dodaj = (a, b) => ten(a.s, a.d.map((x, i) => x + b.d[i]));
 
 function softmax(arr, temp = 1) {
@@ -78,26 +82,25 @@ function nowaPamiec() {
 // Zwraca słownik tensorów o tych samych nazwach co hooki w trace.py (bez wymiaru batch).
 function forward(ids, pam, start = 0) {
   const T = ids.length, R = {};
-  const te = ten([T, C]), pe = ten([T, C]);
-  ids.forEach((id, t) => {
-    te.d.set(wiersz(W['tok_emb.weight'], id), t * C);
-    pe.d.set(wiersz(W['pos_emb.weight'], start + t), t * C);
-  });
-  R.tok_emb = te; R.pos_emb = pe;
-  let x = dodaj(te, pe);
-  R.x0 = x;
+  let x = ten([T, C]);
+  ids.forEach((id, t) => x.d.set(wiersz(W['tok_emb.weight'], id), t * C));
+  R.tok_emb = x; R.x0 = x;
 
   for (let l = 0; l < NL; l++) {
     const p = `blocks.${l}.`;
-    const a = layernorm(x, W[p + 'ln1.weight'], W[p + 'ln1.bias']); R[p + 'ln1'] = a;
-    const qkv = linear(a, W[p + 'attn.qkv.weight'], W[p + 'attn.qkv.bias']); R[p + 'attn.qkv'] = qkv;
+    const a = rmsnorm(x, W[p + 'norm1.g']); R[p + 'norm1'] = a;
+    const wq = linear(a, W[p + 'attn.Wq.weight']), wk = linear(a, W[p + 'attn.Wk.weight']), wv = linear(a, W[p + 'attn.Wv.weight']);
+    const qkv = ten([T, 3 * C]);     // trzy wyniki obok siebie, tylko do rysunku
+    [wq, wk, wv].forEach((M, c) => { for (let t = 0; t < T; t++) qkv.d.set(wiersz(M, t), t * 3 * C + c * C); });
+    R[p + 'attn.qkv'] = qkv;
 
-    // podział na Q, K, V i na głowy: [T, 3C] -> 3 x [H, T, D]
-    const q = ten([NH, T, HD]), kn = ten([NH, T, HD]), vn = ten([NH, T, HD]);
-    for (let h = 0; h < NH; h++) for (let t = 0; t < T; t++) for (let d = 0; d < HD; d++) {
-      const j = (h * T + t) * HD + d, src = t * 3 * C + h * HD + d;
-      q.d[j] = qkv.d[src]; kn.d[j] = qkv.d[src + C]; vn.d[j] = qkv.d[src + 2 * C];
-    }
+    // podział na głowy: [T, C] -> [H, T, D], potem obrót Q i K o pozycję (V zostaje)
+    const naGlowy = M => {
+      const g = ten([NH, T, HD]);
+      for (let h = 0; h < NH; h++) for (let t = 0; t < T; t++) for (let d = 0; d < HD; d++) g.d[(h * T + t) * HD + d] = M.d[t * C + h * HD + d];
+      return g;
+    };
+    const q0 = naGlowy(wq), k0 = naGlowy(wk), vn = naGlowy(wv), q = rope(q0, start), kn = rope(k0, start);
 
     // KV cache: dopisz nowe wiersze i weź całą historię
     let k = kn, v = vn, Tk = T;
@@ -136,22 +139,23 @@ function forward(ids, pam, start = 0) {
     const y = ten([T, C]);   // sklejenie głów: [H, T, D] -> [T, C]
     for (let h = 0; h < NH; h++) for (let t = 0; t < T; t++) for (let d = 0; d < HD; d++)
       y.d[t * C + h * HD + d] = hd.d[(h * T + t) * HD + d];
-    const ao = linear(y, W[p + 'attn.proj.weight'], W[p + 'attn.proj.bias']);
+    const ao = linear(y, W[p + 'attn.Wo.weight']);
     Object.assign(R, {
-      [p + 'attn.q']: q, [p + 'attn.k']: k, [p + 'attn.v']: v, [p + 'attn.scores']: sc,
-      [p + 'attn.weights']: wg, [p + 'attn.heads']: hd, [p + 'attn.y']: y, [p + 'attn.proj']: ao, [p + 'attn']: ao,
+      [p + 'attn.q0']: q0, [p + 'attn.k0']: k0, [p + 'attn.q']: q, [p + 'attn.k']: k, [p + 'attn.v']: v, [p + 'attn.scores']: sc,
+      [p + 'attn.weights']: wg, [p + 'attn.heads']: hd, [p + 'attn.y']: y, [p + 'attn.Wo']: ao, [p + 'attn']: ao,
     });
     x = dodaj(x, ao); R[p + 'po_attn'] = x;
 
-    const b = layernorm(x, W[p + 'ln2.weight'], W[p + 'ln2.bias']); R[p + 'ln2'] = b;
-    const fc = linear(b, W[p + 'mlp.fc.weight'], W[p + 'mlp.fc.bias']); R[p + 'mlp.fc'] = fc;
-    const act = ten(fc.s, fc.d.map(gelu)); R[p + 'mlp.act'] = act;
-    const pr = linear(act, W[p + 'mlp.proj.weight'], W[p + 'mlp.proj.bias']);
-    R[p + 'mlp.proj'] = pr; R[p + 'mlp'] = pr;
-    x = dodaj(x, pr); R[`blocks.${l}`] = x;
+    // SwiGLU: bramka silu(W1 x) razy cecha W3 x, potem W2 wraca do C liczb
+    const b = rmsnorm(x, W[p + 'norm2.g']); R[p + 'norm2'] = b;
+    const w1 = linear(b, W[p + 'mlp.W1.weight']), cecha = linear(b, W[p + 'mlp.W3.weight']), bramka = ten(w1.s, w1.d.map(silu));
+    const act = ten(w1.s, bramka.d.map((v, i) => v * cecha.d[i]));
+    const mo = linear(act, W[p + 'mlp.W2.weight']);
+    Object.assign(R, { [p + 'mlp.W1']: w1, [p + 'mlp.W3']: cecha, [p + 'mlp.bramka']: bramka, [p + 'mlp.act']: act, [p + 'mlp.W2']: mo, [p + 'mlp']: mo });
+    x = dodaj(x, mo); R[`blocks.${l}`] = x;
   }
-  R.ln_f = layernorm(x, W['ln_f.weight'], W['ln_f.bias']);
-  R.lm_head = linear(R.ln_f, W['lm_head.weight'], null);
+  R.norm_f = rmsnorm(x, W['norm_f.g']);
+  R.lm_head = linear(R.norm_f, W['lm_head.weight']);
   return R;
 }
 

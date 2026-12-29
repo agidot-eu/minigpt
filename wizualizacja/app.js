@@ -54,7 +54,7 @@
 
   const glowna = document.getElementById('strona');
   glowna.addEventListener('click', e => {
-    const t = e.target.closest('[data-poz],[data-skok],[data-krok],[data-warstwa],[data-glowa],[data-ln],#graj');
+    const t = e.target.closest('[data-poz],[data-skok],[data-krok],[data-warstwa],[data-glowa],[data-norm],#graj');
     if (!t) return;
     if (t.id === 'graj') return graj();
     if (t.dataset.poz != null) return wybierzPoz(+t.dataset.poz);
@@ -66,7 +66,7 @@
     if (t.dataset.krok != null) return zmienKrok(+t.dataset.krok);
     if (t.dataset.warstwa != null) S.warstwa = +t.dataset.warstwa;
     if (t.dataset.glowa != null) S.glowa = +t.dataset.glowa;
-    if (t.dataset.ln != null) S.lnTyp = t.dataset.ln;
+    if (t.dataset.norm != null) S.normTyp = t.dataset.norm;
     odswiez();
   });
   glowna.addEventListener('keydown', e => {

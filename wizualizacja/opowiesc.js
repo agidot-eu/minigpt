@@ -31,18 +31,16 @@ const tw = (v, t, o) => `<dfn class="pojecie wym" tabindex="0" role="button" dat
 const WYM_OPIS = {
   V: [V, `${V}: rozmiar słownika (vocab_size, V)`, `Tyle różnych tokenów zna model: ${NCH} pojedynczych znaków (litery, spacja, kropka, znak zapytania, nowa linia) i ${V - NCH} sklejek znaków, które tokenizer BPE wybrał z tekstu treningowego. GPT-3 zna ich około 50 tysięcy.`],
   C: [C, `${C}: wymiar wektora tokenu (n_embd, C)`, `Każdy token jest w środku modelu listą ${C} liczb, czyli punktem w przestrzeni o ${C} wymiarach. Tę szerokość dostaje i oddaje każda warstwa. W GPT-3 to 12 288.`],
-  T: [BLOK, `${BLOK}: długość kontekstu (block_size)`, `Najwięcej tokenów, które model czyta naraz. Tabela ma wiersz dla każdej pozycji od 0 do ${BLOK - 1}; dalszy token nie miałby już wektora pozycji, więc dłuższy tekst trzeba przyciąć. GPT-3.5 czyta 4 096 albo 16 385 tokenów.`],
-  QKV: [3 * C, `${3 * C} = 3 × ${C}: Q, K i V naraz`, `Jedna macierz liczy od razu pytanie Q (${C} liczby), klucz K (${C}) i treść V (${C}). Każde z nich dzieli się potem na ${NH} głowy po ${HD} liczb.`],
-  H4: [4 * C, `${4 * C} = 4 × ${C}: neurony MLP`, `Liczba neuronów w warstwie ukrytej MLP. Taki zwyczaj jest od pierwszego transformera i od GPT: warstwa ukryta jest 4 razy szersza niż wektor tokenu. To nie jest rozmiar słownika, tylko przypadkiem ta sama liczba.`],
-  LN2: [2, '2: waga γ i bias β', 'LayerNorm ma dwa wektory: γ mnoży każdą liczbę po normalizacji, a β ją przesuwa. Bez nich każdy wektor miałby zawsze średnią 0 i odchylenie 1.'],
-  LNC: [C, `${C}: po jednej liczbie na wymiar`, `γ i β mają po ${C} liczby, po jednej na każdą z ${C} liczb wektora tokenu (n_embd).`],
+  T: [BLOK, `${BLOK}: długość kontekstu (block_size)`, `Najwięcej tokenów, które model czyta naraz. Na oknach tej długości się uczył i tyle miejsc ma jego pamięć KV, więc dłuższy tekst trzeba przyciąć. Żadna macierz wag nie ma tego wymiaru. GPT-3.5 czyta 4 096 albo 16 385 tokenów.`],
+  N: [NM, `${NM}: neurony MLP (n_hidden)`, `Liczba neuronów w warstwie ukrytej MLP, tu 2 razy więcej niż liczb w wektorze tokenu. Każdy neuron ma dwa zestawy wag wejściowych: bramkę (W1) i cechę (W3). W Llamie 2 7B jest ich 11 008.`],
+  G: [C, `${C}: po jednej liczbie na wymiar`, `Waga g ma ${C} liczby, po jednej na każdą z ${C} liczb wektora tokenu (n_embd). Po podzieleniu przez rms każda liczba jest mnożona przez swoją wagę.`],
 };
 const twW = k => tw(...WYM_OPIS[k]);
 const krotko = (s, n = 34) => (s.length > n ? '…' + s.slice(-n) : s);
-// „gdyby model kończył się tutaj”: wektor tokenu t z etapu nazwa → LayerNorm końcowy → logity → top 5 (logit lens)
+// „gdyby model kończył się tutaj”: wektor tokenu t z etapu nazwa → RMSNorm końcowy → logity → top 5 (logit lens)
 function podgladPietra(R, nazwa, t) {
   const x = ten([1, C], Float32Array.from(wiersz(R[nazwa], t)));
-  return topk(softmax(linear(layernorm(x, W['ln_f.weight'], W['ln_f.bias']), W['lm_head.weight'], null).d), 5);
+  return topk(softmax(linear(rmsnorm(x, W['norm_f.g']), W['lm_head.weight']).d), 5);
 }
 function maskuj(wg) {
   const [T, Tk] = wg.s, M = ten(wg.s, Float32Array.from(wg.d));
@@ -59,20 +57,18 @@ function glowyRazem(t) {
 const OPIS_WYM = { T: 'T: liczba tokenów na wejściu', Tk: 'liczba tokenów w pamięci (kluczy)' };
 const kt = (wym, w) => `<span class="ksz">[${wym.map(x => (typeof x === 'string' ? `<b class="zm ${x}" title="${OPIS_WYM[x]}">${w[x]}</b>` : x)).join(', ')}]</span>`;
 
-// losowe wagi jak na starcie treningu (model.py: normal(0, 0.02), biasy 0, LayerNorm 1)
+// losowe wagi jak na starcie treningu (losuj_wagi w model.py: te same skale, wagi g w RMSNorm równe 1)
 let WLOS = null;
 function losoweWagi() {
   if (WLOS) return WLOS;
   const rnd = mulberry32(42), n01 = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
   WLOS = {};
   for (const [n, t] of Object.entries(W)) {
-    if (n === 'lm_head.weight') continue;
-    const d = new Float32Array(t.d.length);
-    if (/(^|\.)ln(1|2|_f)\.weight$/.test(n)) d.fill(1);
-    else if (!n.endsWith('.bias')) for (let i = 0; i < d.length; i++) d[i] = 0.02 * n01();
+    const d = new Float32Array(t.d.length), skala = n === 'lm_head.weight' ? 0.02 : /\.(Wo|W2)\.weight$/.test(n) ? 0.09 : 1 / Math.sqrt(C);
+    if (n.endsWith('.g')) d.fill(1);
+    else for (let i = 0; i < d.length; i++) d[i] = skala * n01();
     WLOS[n] = ten(t.s, d);
   }
-  WLOS['lm_head.weight'] = WLOS['tok_emb.weight'];
   return WLOS;
 }
 function zWagami(nowe, fn) {
@@ -119,22 +115,22 @@ function etapy(kv) {
   return [
     { g: 'Wejście' },
     { e: 'Tokeny', o: 'numery z tokenizera', w: '', k: ['T'] },
-    { e: 'Wektory tokenów', o: 'dla każdego numeru jego wiersz z tabeli tokenów', w: '[128, 32]', k: ['T', 32] },
-    { e: '+ wektory pozycji', o: 'dla każdej pozycji jej wiersz z tabeli pozycji', w: '[64, 32]', k: ['T', 32] },
+    { e: 'Wektory tokenów', o: 'dla każdego numeru jego wiersz z tabeli tokenów', w: `[${V}, 32]`, k: ['T', 32] },
     { g: `Blok 0, potem blok 1: to samo na innych wagach` },
-    { e: 'LayerNorm', o: 'każdy wiersz osobno', w: '2 × [32]', k: ['T', 32] },
-    { e: 'Q, K, V', o: 'każdy wiersz razy ta sama macierz, potem podział na 2 głowy po 16 liczb', w: '32 → 96', k: [2, 'T', 16], pre: '3 × ' },
+    { e: 'RMSNorm', o: 'każdy wiersz osobno', w: '[32]', k: ['T', 32] },
+    { e: 'Q, K, V', o: 'każdy wiersz razy te same trzy macierze, potem podział na 2 głowy po 16 liczb', w: '3 × (32 → 32)', k: [2, 'T', 16], pre: '3 × ' },
+    { e: 'Obrót Q i K', o: 'każdy wiersz o kąt zależny od jego miejsca w tekście (RoPE)', w: 'brak', k: [2, 'T', 16], pre: '2 × ' },
     kv && { e: 'K i V do pamięci', o: 'dopisujemy nowe wiersze; w pamięci są K i V wszystkich dotychczasowych tokenów', w: '', k: [2, 'Tk', 16], pre: '2 × ', kvr: true },
     { e: 'Q · Kᵀ: kto na kogo patrzy', o: 'każde Q z każdym K; tu tokeny pierwszy raz się spotykają', w: 'brak', k: [2, 'T', 'Tk'], mix: true },
     { e: 'Maska i softmax', o: 'przyszłość zakryta, każdy wiersz sumuje się do 1', w: 'brak', k: [2, 'T', 'Tk'], mix: true },
     { e: 'Średnia ważona V', o: 'każdy token bierze mieszankę wektorów V', w: 'brak', k: [2, 'T', 16], mix: true },
-    { e: 'Sklejenie głów, projekcja, + wejście bloku', o: 'każdy wiersz osobno', w: '32 → 32', k: ['T', 32] },
-    { e: 'LayerNorm, MLP w górę, GELU', o: 'każdy wiersz osobno', w: '32 → 128', k: ['T', 128] },
-    { e: 'MLP w dół, + wejście', o: 'każdy wiersz osobno', w: '128 → 32', k: ['T', 32] },
+    { e: 'Sklejenie głów, Wo, + wejście bloku', o: 'każdy wiersz osobno', w: '32 → 32', k: ['T', 32] },
+    { e: 'RMSNorm, MLP: bramka × cecha', o: 'każdy wiersz osobno', w: `[32], 2 × (32 → ${NM})`, k: ['T', NM] },
+    { e: 'MLP: powrót, + wejście', o: 'każdy wiersz osobno', w: `${NM} → 32`, k: ['T', 32] },
     { g: 'Wyjście' },
-    { e: 'LayerNorm końcowy', o: 'każdy wiersz osobno', w: '2 × [32]', k: ['T', 32] },
-    { e: 'Logity', o: 'każdy wiersz razy tabela tokenów: ocena każdego ze 128 kandydatów', w: '32 → 128', k: ['T', 128] },
-    { e: 'Ostatni wiersz i softmax', o: 'tylko ostatnia pozycja zgaduje następny token', w: '', k: [128] },
+    { e: 'RMSNorm końcowy', o: 'każdy wiersz osobno', w: '[32]', k: ['T', 32] },
+    { e: 'Logity', o: `każdy wiersz razy macierz lm_head: ocena każdego ze ${V} kandydatów`, w: `32 → ${V}`, k: ['T', V] },
+    { e: 'Ostatni wiersz i softmax', o: 'tylko ostatnia pozycja zgaduje następny token', w: '', k: [V] },
   ].filter(Boolean);
 }
 function tabelaEtapow(kolumny, kv) {
@@ -261,28 +257,31 @@ strona({
     const n = (...k) => k.reduce((s, x) => s + W[x].d.length, 0), p = 'blocks.0.';
     const blok = l => n(...Object.keys(SLAD.wagi).filter(k => k.startsWith(`blocks.${l}.`)));
     // każda liczba w kształcie i w liczbie wag ma dymek z wyjaśnieniem (tw)
-    const lnW = n(p + 'ln1.weight', p + 'ln1.bias'), sumaBloku = blok(0);
     const wej = (v, o) => tw(v, `${v}: wejście warstwy`, o), wyj = (v, o) => tw(v, `${v}: wyjście warstwy`, o);
-    const ln = `${twW('LN2')} × [${twW('LNC')}]`;
-    const lin = (we, wy, nz) => { const m = we * wy, b = W[nz + '.bias'] ? wy : 0; return `${we} × ${wy} = ${odm(m, 'waga', 'wagi', 'wag')} macierzy${b ? ` + ${odm(b, 'bias', 'biasy', 'biasów')} = ${tysiace(m + b)}` : ''}.`; };
-    const lnOpis = `${odm(C, 'waga', 'wagi', 'wag')} γ + ${odm(C, 'bias', 'biasy', 'biasów')} β = ${2 * C}.`;
+    const ln = `[${twW('G')}]`, lnOpis = `Jedna waga g na każdą z ${C} liczb wektora.`, sumaBloku = blok(0);
+    const lin = (we, wy) => `${we} × ${wy} = ${odm(we * wy, 'waga', 'wagi', 'wag')}, bez biasu.`;
+    const normWe = k => `Wektor tokenu po RMSNorm ${k}: ${odm(C, 'liczba', 'liczby', 'liczb')} (n_embd).`;
+    const czesci = ['norm1.g', 'attn.Wq.weight', 'attn.Wk.weight', 'attn.Wv.weight', 'attn.Wo.weight', 'norm2.g', 'mlp.W1.weight', 'mlp.W3.weight', 'mlp.W2.weight'].map(k => n(p + k));
+    const glowy = `${odm(C, 'liczba', 'liczby', 'liczb')}, które dzielą się potem na ${NH} głowy po ${HD}.`;
     const wiersze = [
       ['Tabela tokenów (embedding)', `[${twW('V')}, ${twW('C')}]`, n('tok_emb.weight'), `każdy ze ${V} tokenów ma swój wektor ${C} liczb`, `${V} × ${C} = ${tysiace(V * C)}: ${V} wierszy, po jednym na token, każdy po ${odm(C, 'liczbie', 'liczby', 'liczb')}.`],
-      ['Tabela pozycji', `[${twW('T')}, ${twW('C')}]`, n('pos_emb.weight'), `każda pozycja od 0 do ${BLOK - 1} ma swój wektor; stąd limit ${BLOK} tokenów`, `${BLOK} × ${C} = ${tysiace(BLOK * C)}: wiersz na każdą pozycję w tekście.`],
       { g: 'Blok 0, pierwszy blok transformera (co to jest, niżej pod tabelą)' },
-      ['LayerNorm 1', ln, lnW, 'wyrównuje skalę wektora tokenu', lnOpis],
-      ['Atencja: Q, K, V', `${wej(C, `Wektor tokenu po LayerNorm 1: ${odm(C, 'liczba', 'liczby', 'liczb')} (n_embd).`)} → ${twW('QKV')}`, n(p + 'attn.qkv.weight', p + 'attn.qkv.bias'), `z wektora tokenu robi pytanie Q, klucz K i treść V, po ${NH} głowy`, lin(C, 3 * C, p + 'attn.qkv')],
-      ['Atencja: projekcja', `${wej(C, `Wyniki ${NH} głów po ${HD} liczb sklejone w jeden wektor: ${NH} × ${HD} = ${C}.`)} → ${wyj(C, `Znowu ${odm(C, 'liczba', 'liczby', 'liczb')}, bo wynik atencji jest dodawany do wektora tokenu, a dodawać można tylko wektory tej samej długości.`)}`, n(p + 'attn.proj.weight', p + 'attn.proj.bias'), 'skleja wyniki obu głów', lin(C, C, p + 'attn.proj')],
-      ['LayerNorm 2', ln, n(p + 'ln2.weight', p + 'ln2.bias'), 'jak LayerNorm 1', lnOpis],
-      ['MLP w górę', `${wej(C, `Wektor tokenu po LayerNorm 2: ${odm(C, 'liczba', 'liczby', 'liczb')} (n_embd).`)} → ${twW('H4')}`, n(p + 'mlp.fc.weight', p + 'mlp.fc.bias'), 'mała sieć neuronowa dla każdego tokenu osobno', lin(C, 4 * C, p + 'mlp.fc')],
-      ['MLP w dół', `${wej(4 * C, `${4 * C} neuronów warstwy ukrytej, po GELU.`)} → ${wyj(C, `Z powrotem ${odm(C, 'liczba', 'liczby', 'liczb')}, żeby wynik MLP dało się dodać do wektora tokenu.`)}`, n(p + 'mlp.proj.weight', p + 'mlp.proj.bias'), `wraca do ${C} liczb`, lin(4 * C, C, p + 'mlp.proj')],
+      ['RMSNorm 1', ln, czesci[0], 'wyrównuje skalę wektora tokenu', lnOpis],
+      ['Atencja: Wq', `${wej(C, normWe(1))} → ${wyj(C, `Pytanie Q: ${glowy}`)}`, czesci[1], 'z wektora tokenu robi pytanie Q: czego szukam', lin(C, C)],
+      ['Atencja: Wk', `${wej(C, normWe(1))} → ${wyj(C, `Klucz K: ${glowy}`)}`, czesci[2], 'klucz K: czym jestem dla innych', lin(C, C)],
+      ['Atencja: Wv', `${wej(C, normWe(1))} → ${wyj(C, `Wartość V: ${glowy}`)}`, czesci[3], 'wartość V: co przekazuję, gdy ktoś na mnie patrzy', lin(C, C)],
+      ['Atencja: Wo', `${wej(C, `Wyniki ${NH} głów po ${HD} liczb sklejone w jeden wektor: ${NH} × ${HD} = ${C}.`)} → ${wyj(C, `Znowu ${odm(C, 'liczba', 'liczby', 'liczb')}, bo wynik atencji jest dodawany do wektora tokenu, a dodawać można tylko wektory tej samej długości.`)}`, czesci[4], 'miesza wyniki obu głów', lin(C, C)],
+      ['RMSNorm 2', ln, czesci[5], 'jak RMSNorm 1', lnOpis],
+      ['MLP: W1, bramka', `${wej(C, normWe(2))} → ${twW('N')}`, czesci[6], 'dla każdego neuronu: jak szeroko go otworzyć', lin(C, NM)],
+      ['MLP: W3, cecha', `${wej(C, normWe(2))} → ${twW('N')}`, czesci[7], 'dla każdego neuronu: co ma przepuścić', lin(C, NM)],
+      ['MLP: W2, powrót', `${wej(NM, `${NM} neurony warstwy ukrytej: bramka razy cecha.`)} → ${wyj(C, `Z powrotem ${odm(C, 'liczba', 'liczby', 'liczb')}, żeby wynik MLP dało się dodać do wektora tokenu.`)}`, czesci[8], `wraca do ${C} liczb`, lin(NM, C)],
       { g: 'Blok 1, drugi blok, ta sama budowa' },
-      ['Blok 1', 'jak blok 0', blok(1), 'te same kształty, inne liczby', `Tyle samo co blok 0: ${[lnW, n(p + 'attn.qkv.weight', p + 'attn.qkv.bias'), n(p + 'attn.proj.weight', p + 'attn.proj.bias'), n(p + 'ln2.weight', p + 'ln2.bias'), n(p + 'mlp.fc.weight', p + 'mlp.fc.bias'), n(p + 'mlp.proj.weight', p + 'mlp.proj.bias')].map(tysiace).join(' + ')} = ${tysiace(sumaBloku)}.`],
+      ['Blok 1', 'jak blok 0', blok(1), 'te same kształty, inne liczby', `Tyle samo co blok 0: ${czesci.map(tysiace).join(' + ')} = ${tysiace(sumaBloku)}.`],
       { g: 'Wyjście' },
-      ['LayerNorm końcowy', ln, n('ln_f.weight', 'ln_f.bias'), '', lnOpis],
-      ['Logity', `${wej(C, 'Wektor tokenu po LayerNorm końcowym.')} → ${tw(V, `${V}: wyjście, jeden logit na token`, `Po jednej liczbie na każdy z ${V} tokenów słownika: im większa, tym bardziej model stawia na ten token. Softmax robi z nich prawdopodobieństwa.`)}`, 0, 'używa tabeli tokenów jeszcze raz, więc nie ma własnych wag', `lm_head mnoży przez tę samą macierz co tabela tokenów [${V}, ${C}] (weight tying) i nie ma biasu, więc nie dodaje ani jednej wagi.`],
+      ['RMSNorm końcowy', ln, n('norm_f.g'), '', lnOpis],
+      ['Logity (lm_head)', `${wej(C, 'Wektor tokenu po RMSNorm końcowym.')} → ${tw(V, `${V}: wyjście, jeden logit na token`, `Po jednej liczbie na każdy z ${V} tokenów słownika: im większa, tym bardziej model stawia na ten token. Softmax robi z nich prawdopodobieństwa.`)}`, n('lm_head.weight'), 'z wektora tokenu robi ocenę każdego kandydata', `${V} × ${C} = ${tysiace(V * C)}: wiersz na każdy token. Kształt ten sam co w tabeli tokenów, ale wagi osobne.`],
     ];
-    const razem = `${tysiace(n('tok_emb.weight'))} + ${tysiace(n('pos_emb.weight'))} + ${NL} × ${tysiace(sumaBloku)} + ${tysiace(n('ln_f.weight', 'ln_f.bias'))} = ${tysiace(SLAD.parametry)}.`;
+    const razem = `${tysiace(n('tok_emb.weight'))} + ${NL} × ${tysiace(sumaBloku)} + ${tysiace(n('norm_f.g'))} + ${tysiace(n('lm_head.weight'))} = ${tysiace(SLAD.parametry)}.`;
     const w = wejscie(S.opA);
     const top = w.T ? nastepne(forward(w.ids, null, 0), 5) : [];
     const topL = w.T ? zWagami(losoweWagi(), () => nastepne(forward(w.ids, null, 0), 5)) : [];
@@ -299,20 +298,19 @@ strona({
     <div class="wazne">
       <p><b>Poszukaj w tej tabeli długości tekstu T. Nie ma jej.</b> Są tylko stałe liczby:</p>
       <ul class="punkty">
-        <li><b>32</b>: szerokość wektora jednego tokenu (w kodzie <code>n_embd</code>, wymiar C),</li>
-        <li><b>96</b> = 3 × 32: Q, K i V naraz; każde z nich to 2 głowy po 16 liczb,</li>
-        <li><b>128</b>: rozmiar słownika albo szerokość warstwy MLP (4 × 32),</li>
-        <li><b>64</b>: najdłuższy tekst, jaki model przeczyta, bo tyle wierszy ma tabela pozycji.</li>
+        <li><b>32</b>: szerokość wektora jednego tokenu (w kodzie <code>n_embd</code>, wymiar C); Q, K i V też mają po 32 liczby, czyli 2 głowy po 16,</li>
+        <li><b>${NM}</b>: liczba neuronów w MLP,</li>
+        <li><b>${V}</b>: rozmiar słownika.</li>
       </ul>
-      <p>Jak tekst o długości 2 albo 11 przechodzi przez te same macierze, pokazuje <a href="#wymiary">rozdział 4</a>.</p>
+      <p>Nie ma też tabeli pozycji: o miejscu tokenu mówi <a href="#obrot">obrót</a>, który liczy się ze wzoru. Jak tekst o długości 2 albo 11 przechodzi przez te same macierze, pokazuje <a href="#wymiary">rozdział 4</a>.</p>
     </div>
     ${this.bloki(blok(0))}
     <h2>Tak wygląda jedna z tych macierzy</h2>
-    <p>Wagi Q, K i V z bloku 0 po treningu: 32 wiersze (wejście, jedna liczba wektora tokenu) i 96 kolumn (wyjście: 32 dla Q, 32 dla K, 32 dla V). Najedź na komórkę.</p>
-    ${mapa(transp(W[p + 'attn.qkv.weight']), { kom: 7 })}
+    <p>Macierz bramek W1 z bloku 0 po treningu: ${C} wiersze (wejście, jedna liczba wektora tokenu) i ${NM} kolumny (wyjście, jeden neuron). Najedź na komórkę.</p>
+    ${mapa(transp(W[p + 'mlp.W1.weight']), { kom: 10 })}
     ${legenda(false)}
     <h2>Na starcie te liczby są losowe</h2>
-    <p>Przed treningiem każda waga to mała losowa liczba. Skrzynka działa, ale zgaduje na ślepo: każdy ze 128 tokenów dostaje około 1/128, czyli 0,8%.
+    <p>Przed treningiem każda waga to mała losowa liczba. Skrzynka działa, ale zgaduje na ślepo: każdy ze ${V} tokenów dostaje około 1/${V}, czyli 0,6%.
     Porównaj dla tekstu „${esc(S.opA)}”:</p>
     <div class="dwie">
       <div><h3>Wagi losowe, przed treningiem</h3>${w.T ? slupkiTop(topL) : ''}</div>
@@ -337,19 +335,19 @@ strona({
     <div class="pietra">
       <div class="pi-et"><span>tekst zamieniony na tokeny</span><span class="ksz">[T]</span></div>
       <div class="pi-str">↓</div>
-      <div class="pi-et"><span>embedding + pozycje</span><span class="ksz">[T, ${C}]</span></div>
+      <div class="pi-et"><span>embedding</span><span class="ksz">[T, ${C}]</span></div>
       <div class="pi-str">↓</div>
       ${blokBox(0)}
       <div class="pi-str">↓ <span class="ksz">[T, ${C}]</span> wyjście bloku 0 to wejście bloku 1</div>
       ${blokBox(1)}
       <div class="pi-str">↓ <span class="ksz">[T, ${C}]</span></div>
-      <div class="pi-et"><span>LayerNorm końcowy i logity</span><span class="ksz">[T, ${V}]</span></div>
+      <div class="pi-et"><span>RMSNorm końcowy i logity</span><span class="ksz">[T, ${V}]</span></div>
     </div>
     <pre class="kod-wycinek"># model.py: n_layer = ${NL}, więc powstają Blok 0 i Blok 1
-self.blocks = nn.ModuleList(Block(cfg, i) for i in range(cfg.n_layer))
+self.blocks = nn.ModuleList(Block(cfg) for _ in range(cfg.n_layer))
 ...
 for i, block in enumerate(self.blocks):     # najpierw blok 0, potem blok 1
-    x = block(x, caches[i] if caches is not None else None)   # x: [B, T, ${C}]</pre>
+    x = block(x, start_pos, caches[i] if caches is not None else None)   # x: [B, T, ${C}]</pre>
     <ul class="punkty">
       <li><b>Ten sam kod, inne liczby.</b> Oba bloki to obiekty tej samej klasy <code>Block</code>, z wagami tych samych kształtów. Każdy ma jednak własne ${odm(naBlok, 'liczbę', 'liczby', 'liczb')}, więc po treningu każdy robi co innego.</li>
       <li><b>Kształt się nie zmienia.</b> Blok dostaje [T, ${C}] i oddaje [T, ${C}], więc bloki można układać jeden na drugim, ile się chce. GPT-2 ma 12 bloków, GPT-3 ma 96. W kodzie decyduje o tym jedna liczba, <code>n_layer</code>.</li>
@@ -358,14 +356,13 @@ for i, block in enumerate(self.blocks):     # najpierw blok 0, potem blok 1
     <h3>Co model powiedziałby po każdym piętrze</h3>
     ${polePromptu('opA', 'op-a3', 'Tekst')}
     ${R ? `<div class="trzy">${pietra.map(x => `<div><h4>${x.tyt}</h4>${slupkiTop(x.top)}</div>`).join('')}</div>
-    <p>Dla „${esc(S.opA)}” po bloku 0 na pierwszym miejscu jest ${pierwszy(1)}, a po bloku 1 ${pierwszy(2)}. W MiniGPT blok 0 zwykle jeszcze „stoi” na bieżącym tokenie i zbiera informacje, a przewidywanie powstaje dopiero w bloku 1.
-    Widać to też w neuronach: w bloku 0 reagują na kawałki słów, w bloku 1 na rolę tokenu w zdaniu (<a href="#mlp">strona MLP</a>).</p>
-    <p class="mala">Podgląd robimy tak, jakby model kończył się po danym bloku: wektor ostatniego tokenu idzie od razu do LayerNorm końcowego i logitów. To przybliżenie, badacze nazywają je „logit lens”.</p>
+    <p>Dla „${esc(S.opA)}” po bloku 0 na pierwszym miejscu jest ${pierwszy(1)}, a po bloku 1 ${pierwszy(2)}. Sam embedding nie widzi innych tokenów, więc zgaduje tylko po ostatnim z nich. Blok 0 dokłada to, co znalazł w tekście, a blok 1 to poprawia.</p>
+    <p class="mala">Podgląd robimy tak, jakby model kończył się po danym bloku: wektor ostatniego tokenu idzie od razu do RMSNorm końcowego i logitów. To przybliżenie, badacze nazywają je „logit lens”.</p>
     <p>Wektor ostatniego tokenu „${esc(tt(w.ids[t]))}” po kolejnych krokach. Każdy wiersz to ten sam wektor ${C} liczb, z dopisanymi kolejnymi poprawkami:</p>
     ${mapa(M, { w: etapyW.map(e => e[1]), kom: 18 })}` : '<p class="mala">Wpisz tekst, a zobaczysz podgląd.</p>'}
     <h3>Te same kształty, inne liczby</h3>
-    <p>Projekcja atencji [${C}, ${C}] w obu blokach. Kod i kształt identyczne, liczby zupełnie inne:</p>
-    <div class="dwie"><div><h4>Blok 0: attn.proj</h4>${mapa(W['blocks.0.attn.proj.weight'], { kom: 7 })}</div><div><h4>Blok 1: attn.proj</h4>${mapa(W['blocks.1.attn.proj.weight'], { kom: 7 })}</div></div>`;
+    <p>Macierz Wo, ostatnia w atencji, [${C}, ${C}], w obu blokach. Kod i kształt identyczne, liczby zupełnie inne:</p>
+    <div class="dwie"><div><h4>Blok 0: attn.Wo</h4>${mapa(W['blocks.0.attn.Wo.weight'], { kom: 7 })}</div><div><h4>Blok 1: attn.Wo</h4>${mapa(W['blocks.1.attn.Wo.weight'], { kom: 7 })}</div></div>`;
   },
   po(el) { podepnij(el); },
 });
@@ -378,17 +375,17 @@ strona({
   r() {
     const A = wejscie(S.opA), B = wejscie(S.opB);
     const RA = A.T ? forward(A.ids, null, 0) : null, RB = B.T ? forward(B.ids, null, 0) : null;
-    const nW = `blocks.${NL - 1}.attn.weights`;
+    const nW = 'blocks.0.attn.weights';
     const kol = (w, R, nazwa) => (R ? `<div class="por-kol">
         <h3>${nazwa}: <b class="zm T">T = ${w.T}</b></h3>
         ${chipy(w.ids)}
         <h4>Po embeddingu ${kt(['T', 32], w)}</h4>
         <p class="mala">Każdy wiersz to jeden token. Wierszy jest T, kolumn zawsze 32.</p>
         ${mapa(R.x0, { w: etyk(w.ids), kom: 8, staly: true })}
-        <h4>Atencja, blok ${NL - 1}, głowa 1 ${kt(['T', 'T'], w)}</h4>
+        <h4>Atencja, blok 0, głowa 0 ${kt(['T', 'T'], w)}</h4>
         <p class="mala">Kto na kogo patrzy: kwadrat T × T, liczony na bieżąco. Każdy wiersz sumuje się do 100%.</p>
-        ${mapa(maskuj(plaster(R[nW], 1)), { w: etyk(w.ids), k: w.ids.map(tt), typ: 'seq', max: 1, kom: 15, staly: true, opis: (r, c, v) => `${esc(tt(w.ids[r]))} → ${esc(tt(w.ids[c]))}<b>${v === -Infinity ? 'zakryte' : proc(v)}</b>` })}
-        <h4>Ostatni wiersz logitów ${kt([128], w)} → następny token</h4>
+        ${mapa(maskuj(plaster(R[nW], 0)), { w: etyk(w.ids), k: w.ids.map(tt), typ: 'seq', max: 1, kom: 15, staly: true, opis: (r, c, v) => `${esc(tt(w.ids[r]))} → ${esc(tt(w.ids[c]))}<b>${v === -Infinity ? 'zakryte' : proc(v)}</b>` })}
+        <h4>Ostatni wiersz logitów ${kt([V], w)} → następny token</h4>
         ${slupkiTop(nastepne(R, 3))}
       </div>` : `<div class="por-kol"><h3>${nazwa}</h3><p class="mala">Wpisz tekst.</p></div>`);
     return `${naglowekRozdz('wymiary')}
@@ -403,17 +400,17 @@ strona({
     <h2>Trzy zasady</h2>
     <div class="zasady">
       <article><h3>1. Wagi działają na każdy token osobno</h3>
-        <p>Macierz Q, K, V (32 → 96) mnoży każdy wiersz [32] tą samą tabelą liczb. Dla A robi to ${odm(A.T, 'raz', 'razy', 'razy')}, dla B ${odm(B.T, 'raz', 'razy', 'razy')}. Tak samo embedding, LayerNorm, projekcja, MLP i logity.</p>
+        <p>Macierz Wq (32 → 32) mnoży każdy wiersz [32] tą samą tabelą liczb. Dla A robi to ${odm(A.T, 'raz', 'razy', 'razy')}, dla B ${odm(B.T, 'raz', 'razy', 'razy')}. Tak samo embedding, RMSNorm, Wk, Wv, Wo, MLP i logity.</p>
         <pre class="kod-wycinek">// jak map() w JavaScripcie
-qkv = wiersze.map(x => razy(x, Wqkv))
-// Wqkv jest jedna, wierszy dowolnie wiele</pre></article>
+q = wiersze.map(x => razy(x, Wq))
+// Wq jest jedna, wierszy dowolnie wiele</pre></article>
       <article class="mix"><h3>2. Tokeny mieszają się tylko w atencji</h3>
         <p>Tabela „kto na kogo patrzy” ma rozmiar T × T, ale to nie są wagi. Model liczy ją na bieżąco z Q i K. Softmax zamienia każdy wiersz na procenty, które sumują się do 1, obojętnie czy kolumn jest ${A.T}, czy ${B.T}.
         Wynik to średnia ważona wektorów V: zawsze 16 liczb na głowę.</p></article>
       <article><h3>3. Na końcu bierzemy ostatni wiersz</h3>
-        <p>Wychodzi T wierszy logitów, po jednym na pozycję. Następny token zgaduje ostatni wiersz: zawsze 128 liczb, niezależnie od T. Pozostałe wiersze przydają się w treningu, o tym <a href="#uczenie">rozdział 5</a>.</p></article>
+        <p>Wychodzi T wierszy logitów, po jednym na pozycję. Następny token zgaduje ostatni wiersz: zawsze ${V} liczb, niezależnie od T. Pozostałe wiersze przydają się w treningu, o tym <a href="#uczenie">rozdział 5</a>.</p></article>
     </div>
-    <p>Jedyne ograniczenie długości: tabela pozycji ma ${BLOK} wiersze, więc model przeczyta najwyżej ${BLOK} tokeny. To jest <b>okno kontekstu</b>. GPT-3.5 miał okno 4 096, a w nowszej wersji 16 385 tokenów.</p>
+    <p>Same wagi nie ograniczają długości tekstu. Ograniczenie jest inne: model uczył się na oknach po ${BLOK} tokeny i tyle miejsc ma jego pamięć, więc więcej mu nie dajemy. To jest <b>okno kontekstu</b>. GPT-3.5 miał okno 4 096, a w nowszej wersji 16 385 tokenów.</p>
     <h2>Kształt na każdym etapie</h2>
     ${tabelaEtapow([{ tyt: `A: T = ${A.T}`, w: { T: A.T, Tk: A.T } }, { tyt: `B: T = ${B.T}`, w: { T: B.T, Tk: B.T } }], false)}
     <h2>To samo na prawdziwych liczbach</h2>
@@ -421,12 +418,12 @@ qkv = wiersze.map(x => razy(x, Wqkv))
     ${legenda()}
     <div class="dwie por">${kol(A, RA, 'Prompt A')}${kol(B, RB, 'Prompt B')}</div>
     <h2>Cały model w sześciu liniach</h2>
-    <pre class="kod-wycinek">x = tok_emb[ids] + pos_emb[0:T]     # [T, 32]   wiersze z dwóch tabel
+    <pre class="kod-wycinek">x = tok_emb[ids]                     # [T, 32]   wiersze z tabeli tokenów
 for blok in bloki:                   # 2 razy
-    x = x + atencja(ln1(x))          # [T, 32] → [T, 32]   tu tokeny się mieszają
-    x = x + mlp(ln2(x))              # [T, 32] → [T, 32]   każdy token osobno
-logity = ln_f(x) @ tok_emb.T         # [T, 128]
-nastepny = logity[-1]                # [128]     ostatni wiersz</pre>
+    x = x + atencja(norm1(x))        # [T, 32] → [T, 32]   tu tokeny się mieszają
+    x = x + mlp(norm2(x))            # [T, 32] → [T, 32]   każdy token osobno
+logity = norm_f(x) @ lm_head.T       # [T, ${V}]
+nastepny = logity[-1]                # [${V}]     ostatni wiersz</pre>
     <p class="mala">W kodzie PyTorcha jest jeszcze jeden wymiar z przodu: B, czyli ile tekstów liczymy naraz (batch). Przy pisaniu odpowiedzi B = 1, więc kształty to [1, T, 32]. Możesz go pominąć.</p>
     ${nizej(['tensor', 'matmul', 'atencja', 'blok'], 'Głębiej')}
     ${stopkaRozdz('wymiary')}`;
@@ -473,12 +470,12 @@ strona({
       ${wiersze.map(r => `<tr><td>${r.t}</td><td class="pre">${esc(slowo(krotko(dekoduj(x.slice(0, r.t + 1)))))}</td><td><span class="chip cel">${esc(tt(y[r.t]))}</span></td><td>${pasekP(r.pl)}</td><td>${pasekP(r.p)}</td><td class="liczba">${fx(r.s)}</td></tr>`).join('')}
       <tr class="suma"><td></td><td>Średnio</td><td></td><td>strata ${fx(sr('sl'))}</td><td></td><td class="liczba">${fx(sr('s'))}</td></tr>
     </tbody></table></div>
-    <p class="mala">Przed treningiem strata wynosi około ln(128) = ${fx(Math.log(V))} w każdym wierszu: zgadywanie na ślepo. Po treningu łatwe miejsca (koniec znanego wyrazu) mają stratę bliską 0, a trudne (które zwierzę? jakie miejsce?) większą.</p>
+    <p class="mala">Przed treningiem strata wynosi około ln(${V}) = ${fx(Math.log(V))} w każdym wierszu: zgadywanie na ślepo. Po treningu łatwe miejsca (koniec znanego wyrazu) mają stratę bliską 0, a trudne (które zwierzę? jakie miejsce?) większą.</p>
 
     <h2>Sztuczka: wszystkie przykłady w jednym przejściu</h2>
     <p>Nie trzeba puszczać skrzynki ${odm(T, 'raz', 'razy', 'razy')}. Wystarczy jedno przejście całego zdania: wejście to zdanie bez ostatniego tokenu, cel to zdanie bez pierwszego, czyli ten sam tekst przesunięty o 1.</p>
     <div class="przesuniecie"><div><span>x</span>${chipy(x)}</div><div><span>y</span>${chipy(y, { kl: () => 'cel' })}</div></div>
-    <p>Skrzynka zwraca ${kt(['T', 128], { T })} logitów, wiersz na każdą pozycję. Wiersz <i>t</i> to dokładnie odpowiedź dla przykładu <i>t</i>, bo maska w atencji nie pozwala tokenowi patrzeć na tokeny dalej w zdaniu.
+    <p>Skrzynka zwraca ${kt(['T', V], { T })} logitów, wiersz na każdą pozycję. Wiersz <i>t</i> to dokładnie odpowiedź dla przykładu <i>t</i>, bo maska w atencji nie pozwala tokenowi patrzeć na tokeny dalej w zdaniu.
     Zakreskowane pola poniżej to zakryta przyszłość:</p>
     ${mapa(maskuj(plaster(R['blocks.0.attn.weights'], 0)), { w: etyk(x), k: x.map(tt), typ: 'seq', max: 1, kom: 15, staly: true, opis: (r, c, v) => `${esc(tt(x[r]))} → ${esc(tt(x[c]))}<b>${v === -Infinity ? 'zakryte, przyszłość' : proc(v)}</b>` })}
     <p class="zgodnosc">Sprawdzone na żywo: ${odm(T, 'osobne przejście', 'osobne przejścia', 'osobnych przejść')} (każdy przykład osobno) i jedno przejście całego zdania dają ${roz === 0 ? 'identyczne logity, co do bitu' : `logity różniące się najwyżej o ${fx(roz, 6)}`}.</p>
@@ -486,11 +483,11 @@ strona({
 
     <h2>Jeden krok nauki</h2>
     <ol class="petla">
-      <li><h3>1. Forward</h3><p>Jedno przejście zdania: logity ${kt(['T', 128], { T })} i jedna liczba, średnia strata z tabeli wyżej: <b>${fx(sr('s'), 3)}</b>.</p></li>
+      <li><h3>1. Forward</h3><p>Jedno przejście zdania: logity ${kt(['T', V], { T })} i jedna liczba, średnia strata z tabeli wyżej: <b>${fx(sr('s'), 3)}</b>.</p></li>
       <li><h3>2. Backward</h3><p>Dla każdej z ${tysiace(SLAD.parametry)} wag liczymy gradient: o ile zmieniłaby się strata, gdyby tę wagę lekko zwiększyć. Gradient ma ten sam kształt co waga, więc też nie zależy od T.</p></li>
       <li><h3>3. Krok</h3><p>Każdą wagę przesuwamy odrobinę w stronę mniejszej straty: <code>waga = waga − lr × gradient</code> (AdamW robi to trochę sprytniej). Potem następne zdanie.</p></li>
     </ol>
-    <p>MiniGPT powtórzył tę pętlę ${tysiace(SLAD.historia.kroki)} razy. Średnia strata spadła z ${fx(SLAD.historia.ewaluacje[0].train)} do ${fx(SLAD.historia.ewaluacje[SLAD.historia.ewaluacje.length - 1].train)}.</p>
+    <p>MiniGPT powtórzył tę pętlę ${tysiace(SLAD.historia.kroki)} razy. Średnia strata na nowym tekście spadła z ${fx(SLAD.historia.ewaluacje[0].val)} do ${fx(SLAD.historia.koniec.val)}.</p>
     <div class="wazne">
       <p><b>A batch?</b> To kilka okien tekstu liczonych naraz: wejście <span class="ksz">[B, T] = [${SLAD.historia.batch}, ${BLOK}]</span> zamiast [T]. Strata to średnia ze wszystkich B × T przykładów. Daje to dwie rzeczy: GPU liczy wszystko równolegle, a gradient z wielu przykładów mniej skacze.
       Z B = 1 trening działa tak samo, tylko wolniej i bardziej nerwowo.</p>
@@ -526,7 +523,7 @@ strona({
     ${tabelaEtapow([{ tyt: `Prefill: T = ${T}`, w: { T, Tk: T } }], true)}
     <h2>Pamięć po prefill</h2>
     <p>W każdym bloku zostają K i V wszystkich ${T} tokenów: ${kt([2, 'Tk', 16], { Tk: T })} dla K i tyle samo dla V. Na każdy token to ${NL} bloki × (K + V) × ${NH} głowy × ${HD} = ${nKV} liczb, razem ${tysiace(nKV * T)}.
-    Pamięć ma ${odm(BLOK, 'miejsce', 'miejsca', 'miejsc')}, bo tyle pozycji zna model:</p>
+    Pamięć ma ${odm(BLOK, 'miejsce', 'miejsca', 'miejsc')}, tyle co okno, na którym model się uczył. Klucze K zapisują się już po obrocie:</p>
     ${oknoPamieci(T, 0)}
     <p class="legenda"><span><i class="sw" style="background:var(--pf)"></i>tokeny promptu</span><span><i class="sw"></i>wolne miejsca</span></p>
     <div class="kv">${Array.from({ length: NL }, (_, l) => `<div><h4>Blok ${l}: K ${kt([2, 'Tk', 16], { Tk: T })}</h4>${mapa(glowyRazem(R[`blocks.${l}.attn.k`]), { w: etyk(k0.wej), kom: 6 })}
@@ -539,7 +536,7 @@ strona({
     <p>Z ${T} wierszy logitów bierzemy ostatni (pozycja ${T - 1}, token <span class="chip">${esc(tt(k0.wej[T - 1]))}</span>):</p>
     ${slupkiTop(top)}
     <pre class="kod-wycinek">pamiec = nowa_pamiec()                  # K, V: [2, ${BLOK}, 16] w każdym bloku, pusta
-logity = model(ids, pamiec)             # ids: [${T}] → logity: [${T}, 128], pamięć: ${T} wierszy
+logity = model(ids, pamiec)             # ids: [${T}] → logity: [${T}, ${V}], pamięć: ${T} wierszy
 nastepny = argmax(logity[-1])           # ${esc(tt(top[0][0]))}</pre>
     ${nizej(['prefill', 'kv-cache'], 'Głębiej')}
     ${stopkaRozdz('czytanie')}`;
@@ -568,7 +565,7 @@ strona({
     ${polePromptu('opP', 'op-p2', 'Prompt', PRZYKLADY_P)}`;
     if (!kroki || kroki.length < 2) return glowa + '<p>Wpisz prompt.</p>' + stopkaRozdz('pisanie');
     const nP = kroki[0].wej.length, s = zakres(S.opK, 1, kroki.length - 1), k = kroki[s], Tk = k.kontekst.length, pos = k.start;
-    const nW = `blocks.${NL - 1}.attn.weights`, wg = plaster(k.R[nW], 1);
+    const nW = 'blocks.0.attn.weights', wg = plaster(k.R[nW], 0);
     const bez = kroki.reduce((a, q) => a + q.kontekst.length, 0), z = nP + kroki.length - 1;
     const odp = kroki.map(q => q.wybrany);
     return `${glowa}
@@ -589,7 +586,7 @@ strona({
     <p>W decode <b class="zm T">T = 1</b>, a rośnie <b class="zm Tk">liczba tokenów w pamięci</b>: o jeden na krok.</p>
     ${tabelaEtapow([{ tyt: `Prefill: T = ${nP}`, w: { T: nP, Tk: nP } }, { tyt: `Decode, krok ${s}: T = 1`, w: { T: 1, Tk } }], true)}
     <h2>Jeden wiersz atencji zamiast kwadratu</h2>
-    <p>Nowy token ma jedno Q, więc tabela „kto na kogo patrzy” ma jeden wiersz i ${Tk} kolumn, po jednej na każdy klucz w pamięci. Maska nie jest potrzebna: w pamięci nie ma przyszłości. Blok ${NL - 1}, głowa 1:</p>
+    <p>Nowy token ma jedno Q, więc tabela „kto na kogo patrzy” ma jeden wiersz i ${Tk} kolumn, po jednej na każdy klucz w pamięci. Maska nie jest potrzebna: w pamięci nie ma przyszłości. Blok 0, głowa 0:</p>
     ${mapa(wg, { w: [`${pos} ${tt(k.wej[0])}`], k: k.kontekst.map(tt), typ: 'seq', max: 1, kom: 15, staly: true, opis: (r, c, v) => `${esc(tt(k.wej[0]))} → ${esc(tt(k.kontekst[c]))}<b>${proc(v)}</b>` })}
     <p class="mala">Najwięcej uwagi dostają:</p>
     ${slupki(topk(wg.d, 5).map(([j, p]) => ({ eh: `<span class="chip">${esc(tt(k.kontekst[j]))}</span><small>poz. ${j}</small>`, v: p, t: proc(p) })), { max: 1 })}

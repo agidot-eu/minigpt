@@ -4,7 +4,7 @@ Zrzut wnętrza wytrenowanego MiniGPT dla wizualizacji (../wizualizacja/slad.js).
     python trace.py
 
 Zapisuje prawdziwe liczby:
-  - wszystkie wagi (model jest mały, ~30 tys. liczb),
+  - wszystkie wagi (30 880 liczb),
   - jeden krok TRENINGU na jednej historii: aktywacje, logity, strata, gradienty,
   - PREFILL promptu i każdy krok DECODE: aktywacje, Q, K, V, wagi atencji, logity,
   - tokenizer, historię treningu i kody źródłowe.
@@ -108,7 +108,7 @@ def main():
     gen = generacja(model, tok, nagr)
     nagr.zamknij()
 
-    wagi = {n: liczby(p, 6) for n, p in model.state_dict().items() if n != "lm_head.weight"}
+    wagi = {n: liczby(p, 6) for n, p in model.state_dict().items()}
     slad = {
         "config": model.cfg.__dict__,
         "parametry": model.num_params(),

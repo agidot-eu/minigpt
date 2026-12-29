@@ -1,14 +1,16 @@
 # MiniGPT
 
-Najmniejszy sensowny model językowy w stylu GPT, do nauki. Architektura jak w GPT-2/GPT-3,
-tylko mała: 2 bloki, 2 głowy atencji, wektor 32 liczb, kontekst 64 tokeny, słownik 128 tokenów,
-31 616 wag. Atencja przez gotowe `F.scaled_dot_product_attention`.
+Mały model językowy do nauki, ten sam, który powstaje w części 19 kursu
+[Sieci neuronowe linia po linii](https://agidot-eu.github.io/minigpt/kurs/). Budowa jak w Llamie, tylko
+maleńka: 2 bloki, 2 głowy atencji, wektor 32 liczb, 64 neurony w MLP, kontekst 64 tokeny, słownik 160 tokenów,
+30 880 wag. Pozycje przez obrót (RoPE), RMSNorm, MLP z bramką (SwiGLU), bez biasów. Atencja jest rozpisana
+ręcznie, bez `F.scaled_dot_product_attention`, żeby było widać każdy krok.
 
 | plik | co robi |
 |---|---|
 | `tekst.py` | tekst testowy: mały świat osób, zwierząt i miejsc z pytaniami „Gdzie jest…?” |
 | `tokenizer.py` | tokenizer BPE (jak w GPT-2, tylko na znakach zamiast bajtów) |
-| `model.py` | model: embedding, bloki (LayerNorm, atencja z KV cache, MLP), lm_head |
+| `model.py` | model: embedding, bloki (RMSNorm, atencja z RoPE i KV cache, SwiGLU), lm_head |
 | `train.py` | pętla treningu: forward, zero_grad, backward, step (AdamW) |
 | `generate.py` | generacja: PREFILL i DECODE z KV cache, losowanie z temperaturą i top-k |
 | `trace.py` | zrzut prawdziwych tensorów do `../wizualizacja/slad.js` |
@@ -36,11 +38,14 @@ python generate.py --porownaj   # z KV cache i bez: te same logity, inny koszt
 python trace.py                 # nowe liczby do wizualizacji
 ```
 
-Trening domyślnie: 4000 kroków po 32 okna × 64 tokeny. Na zwykłym CPU trwa około 3 minut
-(strata 4,87 → 0,32); na GPU będzie szybciej, ale model jest tak mały, że karta się nie rozgrzeje.
+Trening domyślnie: 2000 kroków po 32 okna × 64 tokeny. Na zwykłym CPU trwa około 2 minut (strata na nowym
+tekście 5,07 → 0,38). Model jest tak mały, że karta graficzna niewiele tu da.
 Wyniki trafiają do `wyniki/` (model, tokenizer, historia treningu).
 
-Inne opcje: `--kroki 6000`, `--tekst moj_tekst.txt` (własny tekst), `--urzadzenie cpu`,
+W repozytorium w `wyniki/` leżą wagi z kursu. Własny trening na CPU z tym samym ziarnem daje prawie te same liczby:
+u nas 92% wag wyszło identycznych, a reszta różniła się najwyżej o 0,0005.
+
+Inne opcje: `--kroki 4000`, `--tekst moj_tekst.txt` (własny tekst), `--urzadzenie cpu`,
 `generate.py --prompt "..." --temperatura 0 --tokeny 30 --top_k 5 --seed 1`.
 
 ## Co sprawdzić po treningu

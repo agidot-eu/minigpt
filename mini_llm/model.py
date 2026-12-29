@@ -1,24 +1,31 @@
 """
-MiniGPT - najmniejszy sensowny model językowy w stylu GPT.
+MiniGPT - mały model językowy, ten sam co w części 19 kursu „Sieci neuronowe linia po linii”.
 
-Architektura jak w GPT-2/GPT-3 (dekoder transformera), inna jest tylko skala:
+Kurs zapisuje go jako jeden płaski program. Tu te same działania są podzielone na klasy PyTorcha,
+tak jak w kodzie dużych modeli, i dochodzi pamięć KV, która przyspiesza generację.
 
-                        MiniGPT     GPT-3 (175B)
-    bloki (warstwy)           2              96
-    głowy atencji             2              96
-    wymiar wektora (C)       32          12 288
-    kontekst (tokeny)        64           2 048
-    słownik (tokeny)        128          50 257
-    wagi                ~30 tys.        175 mld
+Budowa jest taka jak w nowszych modelach (Llama, Qwen), inna jest tylko skala:
+
+                        MiniGPT     Llama 2 7B
+    bloki (warstwy)           2             32
+    głowy atencji             2             32
+    wymiar wektora (C)       32          4 096
+    neurony MLP              64         11 008
+    kontekst (tokeny)        64          4 096
+    słownik (tokeny)        160         32 000
+    wagi                 30 880          7 mld
 
 Przepływ danych (B = ile tekstów naraz, T = ile tokenów, C = n_embd, V = słownik):
 
     id tokenów                                  [B, T]
-    -> embedding tokenu + embedding pozycji     [B, T, C]
-    -> blok 0: x + Atencja(LN(x)), x + MLP(LN(x))
+    -> embedding: wiersz z tabeli               [B, T, C]
+    -> blok 0: x + Atencja(norma(x)), x + MLP(norma(x))
     -> blok 1: to samo                          [B, T, C]
-    -> LayerNorm -> lm_head                     [B, T, V]   <- LOGITY
+    -> norma -> lm_head                         [B, T, V]   <- LOGITY
     -> softmax                                  prawdopodobieństwo następnego tokenu
+
+Nazwy z kursu:  E = tok_emb,  Wq Wk Wv Wo = wagi atencji,  W1 W3 W2 = wagi MLP,
+                g = wagi normalizacji,  W = lm_head,  z = logity,  e = x
 """
 import math
 from dataclasses import dataclass
@@ -30,12 +37,12 @@ import torch.nn.functional as F
 
 @dataclass
 class Config:
-    vocab_size: int = 128   # ile różnych tokenów zna model (ustala tokenizer)
-    block_size: int = 64    # kontekst: najdłuższy tekst, jaki model widzi naraz
+    vocab_size: int = 160   # ile różnych tokenów zna model (ustala tokenizer)
+    block_size: int = 64    # kontekst: najdłuższy tekst w treningu i rozmiar pamięci KV
     n_layer: int = 2        # ile bloków transformera, jeden na drugim
     n_head: int = 2         # ile głów atencji w każdym bloku
     n_embd: int = 32        # wymiar wektora, którym model opisuje każdy token
-    dropout: float = 0.0    # losowe zerowanie w treningu (przy tak małym modelu zbędne)
+    n_hidden: int = 64      # ile neuronów ma MLP
 
 
 # --- podgląd wnętrza (tylko dla wizualizacji) ----------------------------------
@@ -74,19 +81,30 @@ class KVCache:
         return self.k[:, :, :self.len], self.v[:, :, :self.len]
 
 
-def attention_by_hand(q, k, v, causal):
+class RMSNorm(nn.Module):
+    """Sprowadza każdy wektor do tej samej skali, potem mnoży każdą liczbę przez jej wagę g."""
+
+    def __init__(self, n):
+        super().__init__()
+        self.g = nn.Parameter(torch.ones(n))
+
+    def forward(self, x):
+        return x / (x.pow(2).mean(dim=-1, keepdim=True) + 1e-5) ** 0.5 * self.g
+
+
+def rope(x, start_pos):
     """
-    To samo co F.scaled_dot_product_attention, rozpisane krok po kroku.
-    Używane tylko do podglądu (SDPA nie zwraca wag atencji) i w testach.
+    Miejsce w tekście jako obrót (RoPE). x: [B, H, T, D], start_pos: pozycja pierwszego tokenu.
+
+    16 liczb głowy to 8 par. Para to punkt na płaszczyźnie, który obracamy o kąt
+    pozycja * prędkość. Pierwsza para kręci się najszybciej, każda następna wolniej.
     """
-    d = q.size(-1)
-    scores = q @ k.transpose(-2, -1) / math.sqrt(d)          # [B, H, Tq, Tk]: dopasowanie zapytań do kluczy
-    if causal:
-        Tq, Tk = scores.shape[-2:]
-        maska = torch.ones(Tq, Tk, dtype=torch.bool, device=q.device).tril()
-        scores = scores.masked_fill(~maska, float("-inf"))   # przyszłość zakryta
-    weights = scores.softmax(dim=-1)                          # każdy wiersz sumuje się do 1
-    return weights @ v, scores, weights                       # średnia ważona wartości
+    T, D = x.shape[-2:]
+    pos = torch.arange(start_pos, start_pos + T, device=x.device)
+    kat = pos[:, None] * 100 ** (-torch.arange(D // 2, device=x.device) / (D // 2))   # [T, D/2]
+    c, s = torch.cos(kat), torch.sin(kat)
+    a, b = x[..., 0::2], x[..., 1::2]                        # pierwsza i druga liczba z każdej pary
+    return torch.stack([a * c - b * s, a * s + b * c], dim=-1).flatten(-2)
 
 
 class CausalSelfAttention(nn.Module):
@@ -96,52 +114,53 @@ class CausalSelfAttention(nn.Module):
         self.layer = layer
         self.n_head = cfg.n_head
         self.head_dim = cfg.n_embd // cfg.n_head             # 32 / 2 = 16 liczb na głowę
-        self.qkv = nn.Linear(cfg.n_embd, 3 * cfg.n_embd)     # Q, K i V jedną macierzą
-        self.proj = nn.Linear(cfg.n_embd, cfg.n_embd)        # skleja wyniki głów
-        self.dropout = cfg.dropout
+        self.Wq = nn.Linear(cfg.n_embd, cfg.n_embd, bias=False)   # pytanie: czego szukam
+        self.Wk = nn.Linear(cfg.n_embd, cfg.n_embd, bias=False)   # klucz: co mam
+        self.Wv = nn.Linear(cfg.n_embd, cfg.n_embd, bias=False)   # wartość: co przekażę
+        self.Wo = nn.Linear(cfg.n_embd, cfg.n_embd, bias=False)   # miesza wyniki głów
 
-    def forward(self, x, cache=None):
+    def glowy(self, x):
+        """Dzieli 32 liczby na 2 głowy po 16: [B, T, C] -> [B, T, H, D] -> [B, H, T, D]."""
         B, T, C = x.shape
-        q, k, v = self.qkv(x).split(C, dim=2)                # 3 x [B, T, C]
-        # dzielimy C na głowy: [B, T, C] -> [B, T, H, D] -> [B, H, T, D]
-        q = q.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
-        k = k.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
-        v = v.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
+        return x.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
+
+    def forward(self, x, start_pos=0, cache=None):
+        B, T, C = x.shape
+        q = rope(self.glowy(self.Wq(x)), start_pos)          # [B, H, T, D], obrócone o pozycję
+        k = rope(self.glowy(self.Wk(x)), start_pos)          # tak samo klucze
+        v = self.glowy(self.Wv(x))                           # wartości bez obrotu
 
         if cache is not None:
             k, v = cache.update(k, v)    # KV cache: dopisz nowe K, V i weź całą historię
 
-        # Trening i prefill: T zapytań na T kluczy -> maska przyczynowa.
-        # Decode: 1 zapytanie (nowy token) na klucze z pamięci -> maska zbędna,
-        # bo wszystko w pamięci to przeszłość.
-        causal = q.size(2) > 1
-        assert not causal or k.size(2) == q.size(2), "prefill tylko na pustej pamięci"
-        y = F.scaled_dot_product_attention(
-            q, k, v, is_causal=causal,
-            dropout_p=self.dropout if self.training else 0.0)   # [B, H, T, D]
+        scores = q @ k.mT / math.sqrt(self.head_dim)         # [B, H, T, Tk]: dopasowanie pytań do kluczy
+        # Trening i prefill: T pytań na T kluczy, przyszłość trzeba zakryć.
+        # Decode: 1 pytanie (nowy token), a w pamięci jest tylko przeszłość, maska zbędna.
+        if T > 1:
+            assert k.size(2) == T, "prefill tylko na pustej pamięci"
+            maska = torch.ones(T, T, dtype=torch.bool, device=x.device).tril()
+            scores = scores.masked_fill(~maska, float("-inf"))   # przyszłość zakryta
+        weights = scores.softmax(dim=-1)                     # każdy wiersz sumuje się do 1
+        y = weights @ v                                      # średnia ważona wartości: [B, H, T, D]
 
-        if PODGLAD is not None:          # tylko dla wizualizacji
-            _, scores, weights = attention_by_hand(q, k, v, causal)
-            for nazwa, t in (("q", q), ("k", k), ("v", v), ("scores", scores),
-                             ("weights", weights), ("heads", y)):
-                pokaz(f"blocks.{self.layer}.attn.{nazwa}", t)
+        for nazwa, t in (("q", q), ("k", k), ("v", v), ("scores", scores), ("weights", weights), ("heads", y)):
+            pokaz(f"blocks.{self.layer}.attn.{nazwa}", t)    # tylko dla wizualizacji
 
-        y = y.transpose(1, 2).contiguous().view(B, T, C)     # sklejamy głowy: [B, T, C]
-        return self.proj(y)
+        y = y.transpose(1, 2).reshape(B, T, C)               # sklejamy głowy: [B, T, C]
+        return self.Wo(y)
 
 
 class MLP(nn.Module):
-    """Mała sieć neuronowa działająca na każdym tokenie osobno: C -> 4C -> C."""
+    """Zwykła sieć na każdym tokenie osobno (SwiGLU): 64 neurony, każdy ma cechę i bramkę."""
 
     def __init__(self, cfg: Config):
         super().__init__()
-        self.fc = nn.Linear(cfg.n_embd, 4 * cfg.n_embd)      # 32 -> 128 neuronów
-        self.act = nn.GELU()                                  # nieliniowość
-        self.proj = nn.Linear(4 * cfg.n_embd, cfg.n_embd)    # 128 -> 32
-        self.drop = nn.Dropout(cfg.dropout)
+        self.W1 = nn.Linear(cfg.n_embd, cfg.n_hidden, bias=False)   # bramka: ile przepuścić
+        self.W3 = nn.Linear(cfg.n_embd, cfg.n_hidden, bias=False)   # cecha: co przepuścić
+        self.W2 = nn.Linear(cfg.n_hidden, cfg.n_embd, bias=False)   # powrót do 32 liczb
 
     def forward(self, x):
-        return self.drop(self.proj(self.act(self.fc(x))))
+        return self.W2(F.silu(self.W1(x)) * self.W3(x))
 
 
 class Block(nn.Module):
@@ -149,14 +168,14 @@ class Block(nn.Module):
 
     def __init__(self, cfg: Config, layer: int):
         super().__init__()
-        self.ln1 = nn.LayerNorm(cfg.n_embd)
+        self.norm1 = RMSNorm(cfg.n_embd)
         self.attn = CausalSelfAttention(cfg, layer)
-        self.ln2 = nn.LayerNorm(cfg.n_embd)
+        self.norm2 = RMSNorm(cfg.n_embd)
         self.mlp = MLP(cfg)
 
-    def forward(self, x, cache=None):
-        x = x + self.attn(self.ln1(x), cache)    # residual: dodajemy, nie nadpisujemy
-        x = x + self.mlp(self.ln2(x))
+    def forward(self, x, start_pos=0, cache=None):
+        x = x + self.attn(self.norm1(x), start_pos, cache)    # residual: dodajemy, nie nadpisujemy
+        x = x + self.mlp(self.norm2(x))
         return x
 
 
@@ -165,20 +184,24 @@ class MiniGPT(nn.Module):
         super().__init__()
         self.cfg = cfg
         self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.n_embd)   # tabela: id tokenu -> wektor
-        self.pos_emb = nn.Embedding(cfg.block_size, cfg.n_embd)   # tabela: pozycja -> wektor
-        self.drop = nn.Dropout(cfg.dropout)
         self.blocks = nn.ModuleList(Block(cfg, i) for i in range(cfg.n_layer))
-        self.ln_f = nn.LayerNorm(cfg.n_embd)
+        self.norm_f = RMSNorm(cfg.n_embd)
         self.lm_head = nn.Linear(cfg.n_embd, cfg.vocab_size, bias=False)  # wektor -> logit każdego tokenu
-        self.lm_head.weight = self.tok_emb.weight    # ta sama macierz na wejściu i wyjściu (jak w GPT-2)
-        self.apply(self._init_weights)
 
-    @staticmethod
-    def _init_weights(m):
-        if isinstance(m, (nn.Linear, nn.Embedding)):
-            nn.init.normal_(m.weight, mean=0.0, std=0.02)    # małe losowe liczby na start
-        if isinstance(m, nn.Linear) and m.bias is not None:
-            nn.init.zeros_(m.bias)
+    @torch.no_grad()
+    def losuj_wagi(self):
+        """
+        Małe losowe liczby na start. Kolejność losowania jest taka jak w kursie,
+        dlatego z tym samym ziarnem trening daje te same wagi.
+        """
+        skala = self.cfg.n_embd ** -0.5                      # 1/√32 ≈ 0,18
+        wagi = [(self.tok_emb.weight, skala)]
+        for nazwa, s in (("attn.Wq", skala), ("attn.Wk", skala), ("attn.Wv", skala), ("attn.Wo", 0.09),
+                         ("mlp.W1", skala), ("mlp.W3", skala), ("mlp.W2", 0.09)):
+            wagi += [(b.get_submodule(nazwa).weight, s) for b in self.blocks]
+        wagi += [(self.lm_head.weight, 0.02)]                # małe logity: na początku szanse prawie równe
+        for w, s in wagi:
+            w.copy_(torch.randn(w.shape) * s)
 
     def forward(self, idx, targets=None, caches=None, start_pos=0):
         """
@@ -187,19 +210,16 @@ class MiniGPT(nn.Module):
         caches:    lista KVCache, po jednej na blok (tylko w generacji)
         start_pos: pozycja pierwszego tokenu z idx (w decode: ile tokenów jest już w pamięci)
         """
-        B, T = idx.shape
-        pos = torch.arange(start_pos, start_pos + T, device=idx.device)   # [T]
-        x = self.tok_emb(idx) + self.pos_emb(pos)                          # [B, T, C]
-        x = self.drop(x)
+        x = self.tok_emb(idx)                                              # [B, T, C]
         for i, block in enumerate(self.blocks):
-            x = block(x, caches[i] if caches is not None else None)
-        x = self.ln_f(x)
+            x = block(x, start_pos, caches[i] if caches is not None else None)
+        x = self.norm_f(x)
         logits = self.lm_head(x)                                           # [B, T, V]
 
         loss = None
         if targets is not None:
             # entropia krzyżowa: średnie -log(prawdopodobieństwo poprawnego tokenu)
-            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+            loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
         return logits, loss
 
     def new_caches(self, batch_size=1, device=None):

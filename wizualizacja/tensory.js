@@ -20,21 +20,21 @@ const wW = v => `[${v.map(x => lc(x)).join(', ')}]`;
 
 const W_OPIS = {
   suma: ['Dodajemy liczby stojące na tych samych miejscach. Na rysunku b doczepione do końca a (albo a do końca b) daje równoległobok, a wynik to jego przekątna.',
-    'Połączenie rezydualne: <code>x = x + self.attn(self.ln1(x))</code>. Blok nie nadpisuje wektora tokenu, tylko dodaje do niego poprawkę. Embedding to też suma: wektor tokenu + wektor pozycji.'],
+    'Połączenie rezydualne: <code>x = x + self.attn(self.norm1(x), …)</code>. Blok nie nadpisuje wektora tokenu, tylko dodaje do niego poprawkę.'],
   roznica: ['Odejmujemy liczby na tych samych miejscach. Na rysunku a − b to strzałka od końca b do końca a.',
-    'LayerNorm odejmuje od każdej z 32 liczb wektora ich średnią. Krok treningu też odejmuje: w ← w − lr · gradient.'],
+    'Krok treningu: w ← w − lr · gradient. Starszy LayerNorm odejmował też od każdego wektora jego średnią; RMSNorm w MiniGPT już tego nie robi.'],
   skalar: ['Każda liczba razy k. Kierunek zostaje (dla ujemnego k odwraca się), zmienia się tylko długość.',
     'W atencji wyniki q · k dzielimy przez √16 = 4, czyli mnożymy przez 0,25. W treningu krok to lr · gradient.'],
   hadamard: ['Mnożymy liczby stojące na tych samych miejscach (iloczyn Hadamarda, w PyTorchu zwykłe <code>a * b</code>). Wynik to znowu wektor. Na rysunku ta strzałka nie ma prostego sensu: to działanie na liczbach, nie na kierunkach.',
-    'LayerNorm na koniec mnoży każdą z 32 liczb przez jej własną wagę γ (<code>ln1.weight</code>). Dropout w treningu mnoży wektor przez maskę zer i jedynek.'],
+    'MLP mnoży tak bramkę i cechę: <code>F.silu(self.W1(x)) * self.W3(x)</code>. RMSNorm na koniec mnoży każdą z 32 liczb przez jej własną wagę g.'],
   skalarny: ['Mnożymy pary i sumujemy, a wynik to jedna liczba. Dodatnia: wektory wskazują podobny kierunek. Zero: są prostopadłe. Ujemna: wskazują przeciwne strony. Na rysunku to długość rzutu b na kierunek a razy długość a.',
-    'To serce atencji: dopasowanie pytania do klucza to q · k (16 liczb na głowę). Logit tokenu to iloczyn skalarny wektora wyjściowego z embeddingiem tego tokenu. Neuron też liczy iloczyn skalarny wejść i wag. Niżej liczymy jeden taki iloczyn na liczbach z modelu.'],
+    'To serce atencji: dopasowanie pytania do klucza to q · k (16 liczb na głowę). Logit tokenu to iloczyn skalarny wektora wyjściowego z wierszem tego tokenu w lm_head. Neuron też liczy iloczyn skalarny wejść i wag. Niżej liczymy jeden taki iloczyn na liczbach z modelu.'],
   dlugosc: ['Długość (norma) z twierdzenia Pitagorasa: pierwiastek z sumy kwadratów. Dla 32 liczb wzór jest ten sam, tylko składników jest więcej.',
-    'Trening przycina gradient, gdy jego długość przekracza 1: <code>clip_grad_norm_(model.parameters(), 1.0)</code>. Po LayerNorm (przed wagami γ) długość każdego wektora wynosi √32 ≈ 5,66.'],
+    'Po RMSNorm (przed wagami g) długość każdego wektora wynosi √32 ≈ 5,66. Obrót w atencji zmienia kierunek Q i K, ale nie ich długość. Przy treningu dużych modeli przycina się też gradient, gdy jest za długi.'],
   cos: ['Iloczyn skalarny podzielony przez obie długości. Zostaje sam kąt: 1 to ten sam kierunek, 0 prostopadle, −1 przeciwnie. Długość wektorów przestaje mieć znaczenie.',
     'Tak mierzy się podobieństwo embeddingów. Niżej sprawdzisz, które tokeny MiniGPT uważa za podobne.'],
   norm: ['Dzielimy wektor przez jego długość. Kierunek zostaje, a długość wynosi 1: koniec strzałki leży na okręgu o promieniu 1.',
-    'LayerNorm robi coś podobnego: odejmuje średnią i dzieli przez odchylenie standardowe, więc każdy wektor ma potem tę samą skalę. Nowsze modele (RMSNorm) tylko dzielą, bez odejmowania.'],
+    'RMSNorm robi prawie to samo: dzieli przez pierwiastek ze średniej kwadratów, więc każdy wektor ma potem długość √32, zanim dojdą wagi g.'],
 };
 
 function wWynik() {   // {v: wektor wyniku albo null, wz: wzór z liczbami, typ}
@@ -135,13 +135,13 @@ function wWyniki() {
 }
 
 const W_TABELA = [
-  ['suma, różnica', 'a + b, a − b', 'a + b', 'wektor [n]', 'połączenie rezydualne, tok_emb + pos_emb, x − średnia w LayerNorm'],
+  ['suma, różnica', 'a + b, a − b', 'a + b', 'wektor [n]', 'połączenie rezydualne, krok treningu'],
   ['razy liczba', 'k · a', 'k * a', 'wektor [n]', 'skala 1/√16 w atencji, lr · gradient'],
-  ['po elemencie', 'a ⊙ b', 'a * b', 'wektor [n]', 'wagi γ w LayerNorm, GELU na każdej liczbie, dropout'],
-  ['iloczyn skalarny', 'a · b', 'a @ b', 'liczba', 'q · k w atencji, logit = wektor · embedding, każdy neuron'],
+  ['po elemencie', 'a ⊙ b', 'a * b', 'wektor [n]', 'bramka razy cecha w MLP, wagi g w RMSNorm'],
+  ['iloczyn skalarny', 'a · b', 'a @ b', 'liczba', 'q · k w atencji, logit = wektor · wiersz lm_head, każdy neuron'],
   ['długość', '‖a‖', 'a.norm()', 'liczba ≥ 0', 'przycinanie gradientu do długości 1'],
   ['podobieństwo', 'cos(a, b)', 'F.cosine_similarity(a, b, dim=0)', 'liczba od −1 do 1', 'analiza embeddingów (niżej)'],
-  ['suma, średnia', 'Σ a', 'a.sum(), a.mean()', 'liczba', 'średnia w LayerNorm, średnia strata'],
+  ['suma, średnia', 'Σ a', 'a.sum(), a.mean()', 'liczba', 'średnia kwadratów w RMSNorm, średnia strata'],
   ['softmax', '', 'F.softmax(a, dim=-1)', 'wektor [n], suma 1', 'wagi atencji, rozkład następnego tokenu'],
   ['argmax', '', 'a.argmax()', 'numer (indeks)', 'wybór tokenu przy temperaturze 0'],
   ['iloczyn zewnętrzny', 'a ⊗ b', 'torch.outer(a, b)', 'macierz [n, m]', 'każde mnożenie macierzy to suma takich tabel'],
@@ -288,7 +288,7 @@ const T_OPS = [
     wy: ([x], w) => [licz(w.s, w.n, ix => { const i = zInd(ix, w.s); return [x.d[i], [[0, i]]]; }, { nazwa: 'y' })],
     kod: w => `y = x.view${w.t}`,
     opis: () => 'view czyta te same 24 liczby w tej samej kolejności i tylko inaczej dzieli je na wymiary. Nic się nie kopiuje ani nie przesuwa: tęcza kolorów zostaje w tym samym porządku. Iloczyn wymiarów musi się zgadzać: 2·3·4 = 6·4 = 24. Jeden wymiar można podać jako -1, wtedy PyTorch sam go policzy.',
-    gpt: () => 'W stracie: <code>logits.view(-1, logits.size(-1))</code> skleja batch i pozycje, [32, 64, 128] → [2048, 128], bo <code>cross_entropy</code> chce listy wierszy. W atencji: <code>q.view(B, T, self.n_head, self.head_dim)</code> dzieli 32 liczby na 2 głowy po 16.' },
+    gpt: () => 'W stracie: <code>logits.reshape(-1, V)</code> skleja batch i pozycje, [32, 64, 160] → [2048, 160], bo <code>cross_entropy</code> chce listy wierszy. W atencji: <code>x.view(B, T, self.n_head, self.head_dim)</code> dzieli 32 liczby na 2 głowy po 16.' },
   { id: 'transpose', t: 'transpose', gr: 'ksztalt',
     war: [{ t: '(1, 2)', a: 1, b: 2 }, { t: '(0, 1)', a: 0, b: 1 }],
     we: () => [TX()],
@@ -306,7 +306,7 @@ const T_OPS = [
     wy: ([x], w) => [licz(bez(x.s, w.dim), bez(x.n, w.dim), ix => { const j = wstaw(ix, w.dim, w.i < 0 ? x.s[w.dim] + w.i : w.i); const i = zInd(j, x.s); return [x.d[i], [[0, i]]]; }, { nazwa: 'y' })],
     kod: w => `y = ${w.t}`,
     opis: () => 'Pojedynczy numer w nawiasie wybiera jeden kawałek wymiaru, a sam wymiar znika: z [2, 3, 4] zostaje tensor o jeden wymiar mniejszy. -1 oznacza ostatni element, jak w liście Pythona.',
-    gpt: () => '<code>logits[0, -1]</code> w generate.py: z logitów [1, T, 128] zostaje wektor [128] dla ostatniej pozycji, czyli rozkład następnego tokenu. Wszystkie wcześniejsze wiersze generacja wyrzuca.' },
+    gpt: () => '<code>logits[0, -1]</code> w generate.py: z logitów [1, T, 160] zostaje wektor [160] dla ostatniej pozycji, czyli rozkład następnego tokenu. Wszystkie wcześniejsze wiersze generacja wyrzuca.' },
   { id: 'wycinek', t: 'x[a:b] wycinek', gr: 'ksztalt',
     war: [{ t: 'x[:, 1:, :]', dim: 1, od: 1, do: 3 }, { t: 'x[:, :, :2]', dim: 2, od: 0, do: 2 }],
     we: () => [TX()],
@@ -327,7 +327,7 @@ const T_OPS = [
     wy: ([x], w) => Array.from({ length: x.s[w.dim] / w.k }, (_, q) => { const s = x.s.slice(); s[w.dim] = w.k; return licz(s, x.n.slice(), ix => { const j = ix.slice(); j[w.dim] += q * w.k; const i = zInd(j, x.s); return [x.d[i], [[0, i]]]; }, { nazwa: 'ab'[q] }); }),
     kod: w => `a, b = x.${w.t}`,
     opis: () => 'split tnie jeden wymiar na kawałki podanej długości. Wynik to kilka tensorów, które są widokami na tę samą pamięć.',
-    gpt: () => '<code>q, k, v = self.qkv(x).split(C, dim=2)</code>: jedna warstwa liczy 96 liczb na token, a split dzieli je na Q, K i V po 32, czyli [B, T, 96] → 3 × [B, T, 32].' },
+    gpt: () => 'MiniGPT ma osobne macierze Wq, Wk i Wv, więc split nie jest mu potrzebny. GPT-2 liczył Q, K i V jedną warstwą i ciął wynik: [B, T, 3C] → 3 × [B, T, C].' },
   { id: 'stack', t: 'stack', gr: 'ksztalt',
     war: [{ t: 'dim=0', dim: 0 }, { t: 'dim=1', dim: 1 }, { t: 'dim=2', dim: 2 }],
     we: () => [tP([3, 4], ['T', 'C'], (ix, i) => i, { nazwa: 'a', tecza: true }), tP([3, 4], ['T', 'C'], (ix, i) => 12 + i, { nazwa: 'b', tecza: true, kol: i => 12 + i })],
@@ -343,7 +343,7 @@ const T_OPS = [
     kod: w => `y = ${w.t}`,
     wz: (we, i, wy, w) => `${w.z.replace(/x/g, lc(we[0].d[wy.z[i][0][1]]))} = ${lc(wy.d[i])}`,
     opis: () => 'Działania +, −, *, / z liczbą albo z tensorem tego samego kształtu idą komórka po komórce. Kształt się nie zmienia, a każda liczba wyniku zależy tylko od liczby z tego samego miejsca.',
-    gpt: () => '<code>/ math.sqrt(d)</code> w atencji dzieli każdą liczbę wyników przez 4. GELU w MLP działa tak samo, osobno na każdej z 128 liczb.' },
+    gpt: () => '<code>/ math.sqrt(d)</code> w atencji dzieli każdą liczbę wyników przez 4. SiLU w MLP działa tak samo, osobno na każdej z 64 liczb.' },
   { id: 'rozciag', t: 'broadcasting', gr: 'liczenie',
     war: [{ t: 'x + b, b: [4]', nb: 'b', s: [4], n: ['C'], f: ix => (ix[0] + 1) * 100 },
       { t: 'x + p, p: [3, 4]', nb: 'p', s: [3, 4], n: ['T', 'C'], f: ix => (ix[0] + 1) * 100 },
@@ -357,9 +357,9 @@ const T_OPS = [
     kod: w => `y = ${w.t.split(',')[0]}`,
     wz: (we, i, wy, w) => { const z = wy.z[i]; if (z.length < 2) return `${lc(wy.d[i])} (ta sama liczba ${w.nb} czytana wiele razy)`; return `${lc(we[0].d[z[0][1]])} ${w.minus ? '−' : '+'} ${lp(we[1].d[z[1][1]])} = ${lc(wy.d[i])}`; },
     opis: w => `Broadcasting: PyTorch dopasowuje kształty od prawej. Wymiar, którego brakuje, albo wymiar o długości 1 jest „rozciągany” do długości drugiego tensora. Środkowy tensor z przerywaną ramką pokazuje ${w.nb} po rozciągnięciu, ale w pamięci go nie ma: ta sama liczba jest czytana wiele razy.`,
-    gpt: w => ({ b: 'Bias w każdej warstwie liniowej: <code>y = x Wᵀ + b</code>, gdzie b ma kształt [96] i trafia do każdego tokenu w każdym tekście batcha.',
-      p: '<code>self.tok_emb(idx) + self.pos_emb(pos)</code>: [B, T, 32] + [T, 32]. Każdy tekst w batchu dostaje te same wektory pozycji.',
-      m: 'LayerNorm odejmuje od każdego wektora jego własną średnią: x − x.mean(dim=-1, keepdim=True). Średnia ma kształt [B, T, 1] i rozciąga się na wszystkie liczby wektora. Tu każdy wiersz dostaje liczby −1,5, −0,5, 0,5, 1,5: średnia wiersza to teraz 0.' })[w.nb] },
+    gpt: w => ({ b: 'Wagi g w RMSNorm mają kształt [32] i trafiają do każdego tokenu w każdym tekście batcha. Tak samo działa bias w warstwach, które go mają: <code>y = x Wᵀ + b</code>.',
+      p: 'Kąty obrotu w <code>rope</code>: Q ma kształt [B, H, T, 8] na każdą z dwóch liczb pary, a cosinusy tylko [T, 8]. Każda głowa w każdym tekście dostaje te same kąty.',
+      m: 'Starszy LayerNorm odejmuje od każdego wektora jego własną średnią: x − x.mean(dim=-1, keepdim=True). Średnia ma kształt [B, T, 1] i rozciąga się na wszystkie liczby wektora. RMSNorm tak samo dzieli przez jedną liczbę na wektor. Tu każdy wiersz dostaje liczby −1,5, −0,5, 0,5, 1,5: średnia wiersza to teraz 0.' })[w.nb] },
   { id: 'suma', t: 'sum, mean', gr: 'liczenie',
     war: [{ t: 'sum(dim=0)', dim: 0 }, { t: 'sum(dim=1)', dim: 1 }, { t: 'sum(dim=2)', dim: 2 }, { t: 'sum()', dim: null }, { t: 'mean(dim=-1, keepdim=True)', dim: 2, sr: true, keep: true }],
     we: () => [TX()],
@@ -373,7 +373,7 @@ const T_OPS = [
     opis: w => (w.keep ? 'mean liczy średnią wzdłuż wymiaru. keepdim=True zostawia ten wymiar z długością 1, a nie usuwa go. Dzięki temu wynik [2, 3, 1] można od razu odjąć od x [2, 3, 4] (broadcasting).'
       : w.dim == null ? 'sum() bez dim dodaje wszystko i zostaje jedna liczba: tensor 0D o kształcie [ ].'
         : 'sum(dim=d) dodaje liczby wzdłuż wymiaru d i ten wymiar znika. Najedź na wynik: podświetlą się liczby, które się na niego złożyły. Najedź na liczbę z x: zobaczysz, do której sumy trafiła.'),
-    gpt: () => 'LayerNorm liczy w środku średnią i wariancję po ostatnim wymiarze, czyli po 32 liczbach każdego wektora. <code>F.cross_entropy</code> na koniec uśrednia straty 2048 pozycji do jednej liczby, od której startuje <code>loss.backward()</code>.' },
+    gpt: () => 'RMSNorm liczy średnią kwadratów po ostatnim wymiarze, czyli po 32 liczbach każdego wektora: <code>x.pow(2).mean(dim=-1, keepdim=True)</code>. <code>F.cross_entropy</code> na koniec uśrednia straty 2048 pozycji do jednej liczby, od której startuje <code>loss.backward()</code>.' },
   { id: 'softmax', t: 'softmax', gr: 'liczenie',
     war: [{ t: 'dim=-1', dim: 2 }, { t: 'dim=1', dim: 1 }, { t: 'dim=0', dim: 0 }],
     we: () => [TS()],
@@ -381,7 +381,7 @@ const T_OPS = [
     kod: w => `y = s.softmax(${w.t})`,
     wz: (we, i, wy) => { const g = wy.z[i].map(([, j]) => we[0].d[j]); return `exp(${lc(we[0].d[i])}) / (${g.map(v => `exp(${lc(v)})`).join(' + ')}) = ${lc(wy.d[i])}`; },
     opis: w => `softmax liczy się wzdłuż jednego wymiaru: w każdej grupie liczby zamieniają się na dodatnie i sumują do 1, a kształt zostaje. Najedź na wynik: podświetli się jego grupa. ${w.dim === 2 ? 'Tu grupą jest wiersz.' : 'Zły dim to częsty błąd: kształt wyniku jest dobry, ale sumuje się do 1 w złą stronę.'}`,
-    gpt: () => 'W atencji <code>weights = scores.softmax(dim=-1)</code>: każdy wiersz (jedno pytanie) rozdziela 100% uwagi między klucze. W generate.py <code>F.softmax(logits, dim=-1)</code> zamienia 128 logitów na rozkład następnego tokenu.' },
+    gpt: () => 'W atencji <code>weights = scores.softmax(dim=-1)</code>: każdy wiersz (jedno pytanie) rozdziela 100% uwagi między klucze. W generate.py <code>F.softmax(logits, dim=-1)</code> zamienia 160 logitów na rozkład następnego tokenu.' },
   { id: 'argmax', t: 'argmax', gr: 'liczenie',
     war: [{ t: 'dim=-1', dim: 2 }, { t: 'dim=1', dim: 1 }],
     we: () => [TS()],
@@ -414,7 +414,7 @@ const T_OPS = [
     opis: w => (w.xt ? 'x @ x.transpose(1, 2) to układ Q · Kᵀ: każdy wiersz z każdym wierszem tej samej płyty. Wynik [2, 3, 3] to tabela T × T dla każdej płyty.'
       : 'Mnożenie macierzy liczy się na każdej płycie B osobno. Komórka wyniku to iloczyn skalarny wiersza x i kolumny w (najedź, żeby zobaczyć). Macierz w nie ma wymiaru B, więc ta sama w służy obu płytom.'),
     gpt: w => (w.xt ? '<code>scores = q @ k.transpose(-2, -1) / math.sqrt(d)</code>: [B, H, T, 16] @ [B, H, 16, T] → [B, H, T, T].'
-      : 'Każda warstwa liniowa, np. <code>self.qkv(x)</code>: [B, T, 32] @ [32, 96] → [B, T, 96]. ' + nizej(['matmul'], 'Kształty mnożenia')) },
+      : 'Każda warstwa liniowa, np. <code>self.W1(x)</code>: [B, T, 32] @ [32, 64] → [B, T, 64]. ' + nizej(['matmul'], 'Kształty mnożenia')) },
 ];
 
 // ---------- rysowanie tensora: kostki 3D i płaskie płyty z liczbami ----------

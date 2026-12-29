@@ -68,7 +68,7 @@ def generate(model, tok, prompt, max_new_tokens=40, temperature=0.8, top_k=None,
         if krok == max_new_tokens - 1:
             break
         if pos == block:
-            # Pamięć pełna, a model zna tylko pozycje 0..block-1. Przesuwamy okno:
+            # Pamięć pełna, a dłuższych tekstów model nie widział w treningu. Przesuwamy okno:
             # zostawiamy połowę ostatnich tokenów i robimy dla nich prefill od nowa.
             ctx = (ids + out)[-block // 2:]
             caches = model.new_caches(batch_size=1, device=device)

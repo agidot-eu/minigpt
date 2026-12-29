@@ -4,8 +4,8 @@
 // ---------- stan ----------
 const STAN0 = {
   tryb: 'prefill', prompt: SLAD.generacja.prompt, n: 12, temp: 0, seed: 1,
-  krok: 3, pozTr: 22, pozPf: null, warstwa: 1, glowa: 1, plik: 'model.py', linia: null,
-  tekstTok: null, kaw: 0, tempWy: 1, lnTyp: 'ln1',
+  krok: 1, pozTr: 18, pozPf: null, warstwa: 0, glowa: 0, plik: 'model.py', linia: null,
+  tekstTok: null, kaw: 0, tempWy: 1, normTyp: 'norm1',
   neuron: null, mlpN: 8, mlpF: 'garb', mlpPokaz: true,   // strona MLP: wybrany neuron [blok, nr], funkcja z kawałków
 };
 let S = { ...STAN0 };
@@ -52,7 +52,7 @@ const transp = M => { const [r, k] = M.s, o = ten([k, r]); for (let i = 0; i < r
 function wym(d) {
   if (d.tryb === 'trening') return { B: 32, T: 64, Tk: 64, opis: `w prawdziwym kroku; na ekranie 1 okno z ${d.T} tokenami` };
   if (d.tryb === 'prefill') return { B: 1, T: d.T, Tk: d.T, opis: 'cały prompt naraz' };
-  return { B: 1, T: 1, Tk: d.Tk, opis: `1 nowy token, ${d.Tk} kluczy w pamięci` };
+  return { B: 1, T: 1, Tk: d.Tk, opis: `1 nowy token, ${odm(d.Tk, 'klucz', 'klucze', 'kluczy')} w pamięci` };
 }
 
 // ---------- rejestr stron ----------
@@ -84,7 +84,7 @@ function pasek() {
     return `<div class="pasek pf"><p><label for="prompt"><b>Prefill</b>: model czyta prompt, czyli tekst od użytkownika. Zmień go i naciśnij Enter:</label></p>
       <input id="prompt" value="${esc(S.prompt)}" autocomplete="off" spellcheck="false">
       ${chipy(d.wiersze, { zazn: d.wybr, klik: true })}
-      <p class="mala">Wszystkie ${d.T} tokeny idą przez model razem, w jednym przejściu. Kliknij token, żeby go wybrać; następny token zależy od ostatniego.</p>${legenda()}</div>`;
+      <p class="mala">Cały prompt, ${odm(d.T, 'token', 'tokeny', 'tokenów')}, idzie przez model jednym przejściem. Kliknij token, żeby go wybrać; następny token zależy od ostatniego.</p>${legenda()}</div>`;
   }
   const k = d.krok, nP = KROKI[0].wej.length;
   return `<div class="pasek dc"><div class="krokownik">
@@ -95,7 +95,7 @@ function pasek() {
       <button class="mini" id="graj">${GRA ? 'Stop' : 'Odtwórz'}</button></div>
     ${chipy(k.kontekst, { zazn: k.kontekst.length - 1, klik: true, akcja: 'skok', kl: i => (i >= nP ? 'nowy' : 'stary') })}
     <p class="mala">Na wejściu tylko token <span class="chip zazn">${esc(tt(k.wej[0]))}</span> na pozycji ${k.start}.
-    K i V pozostałych ${k.start} tokenów model bierze z pamięci; po tym kroku jest w niej ${d.Tk} wierszy.</p>${legenda()}</div>`;
+    K i V wcześniejszych tokenów (${k.start}) model bierze z pamięci; po tym kroku jest w niej ${odm(d.Tk, 'wiersz', 'wiersze', 'wierszy')}.</p>${legenda()}</div>`;
 }
 
 // =====================================================================================
@@ -104,17 +104,17 @@ function pasek() {
 strona({
   id: 'start', t: 'Mapa modelu', g: 'model',
   r() {
-    const d = dane(), R = d.R, i = d.wybr, w = wym(d), nW = `blocks.${NL - 1}.attn.weights`;
+    const d = dane(), R = d.R, i = d.wybr, w = wym(d), nW = 'blocks.0.attn.weights';
     const pr = softmax(wiersz(R.lm_head, i)), top = topk(pr, 6);
     const zg = ZGODNOSC;
     const dp = dane('prefill'), topP = topk(softmax(wiersz(dp.R.lm_head, dp.T - 1)), 6);
     const etapy = [
       ['tokenizer', 'Tokenizer', 'Tekst zamienia się w liczby: id tokenów.', ksz([['B', w.B], ['T', w.T]]), chipy(d.wiersze, { zazn: d.wybr })],
-      ['embedding', 'Embedding i pozycje', 'Każde id dostaje wektor 32 liczb z tabeli, do tego wektor pozycji. Wiersz mapy to token, kolumna to jedna z jego 32 liczb.', ksz([['B', w.B], ['T', w.T], ['C', C]]), mapa(R.x0, { w: etW(d), kom: 9, zw: i })],
-      ['atencja', 'Blok 0 i blok 1: atencja', 'Tokeny wymieniają informacje. Wiersz to token, który patrzy, kolumna to token, na który patrzy; mocniejszy kolor to więcej uwagi. Tu ostatni blok, głowa 1.', ksz([['B', w.B], ['H', NH], ['T', w.T], ['Tk', w.Tk]]),
-        mapa(zMaska(plaster(R[nW], 1), d), { w: etW(d), k: etK(d), typ: 'seq', max: 1, kom: 13, zw: i, opis: opisWagi(d) })],
-      ['mlp', 'Blok 0 i blok 1: MLP', 'Każdy token osobno przechodzi przez małą sieć neuronową 32 → 128 → 32. Tu 128 neuronów wybranego tokenu.', ksz([['B', w.B], ['T', w.T], ['4C', 4 * C]]), mapa(wektor(R, `blocks.${NL - 1}.mlp.act`, i), { w: [etW(d)[i]], kom: 5 })],
-      ['wyjscie', 'Logity', 'Wektor zamienia się w 128 liczb, po jednej na każdy token ze słownika. Tu logity wybranego tokenu.', ksz([['B', w.B], ['T', w.T], ['V', V]]), mapa(wektor(R, 'lm_head', i), { w: [etW(d)[i]], kom: 5, opis: (r, c, v) => `<span class="chip">${esc(tt(c))}</span> logit <b>${fx(v)}</b>` })],
+      ['embedding', 'Embedding', 'Każde id dostaje wektor 32 liczb z tabeli. Wiersz mapy to token, kolumna to jedna z jego 32 liczb.', ksz([['B', w.B], ['T', w.T], ['C', C]]), mapa(R.x0, { w: etW(d), kom: 9, zw: i })],
+      ['atencja', 'Blok 0 i blok 1: atencja', 'Tokeny wymieniają informacje. Wiersz to token, który patrzy, kolumna to token, na który patrzy; mocniejszy kolor to więcej uwagi. Miejsce w tekście model zna z obrotu Q i K. Tu blok 0, głowa 0.', ksz([['B', w.B], ['H', NH], ['T', w.T], ['Tk', w.Tk]]),
+        mapa(zMaska(plaster(R[nW], 0), d), { w: etW(d), k: etK(d), typ: 'seq', max: 1, kom: 13, zw: i, opis: opisWagi(d) })],
+      ['mlp', 'Blok 0 i blok 1: MLP', `Każdy token osobno przechodzi przez małą sieć neuronową ${C} → ${NM} → ${C}. Tu ${NM} neurony wybranego tokenu.`, ksz([['B', w.B], ['T', w.T], ['N', NM]]), mapa(wektor(R, `blocks.${NL - 1}.mlp.act`, i), { w: [etW(d)[i]], kom: 5 })],
+      ['wyjscie', 'Logity', `Wektor zamienia się w ${V} liczb, po jednej na każdy token ze słownika. Tu logity wybranego tokenu.`, ksz([['B', w.B], ['T', w.T], ['V', V]]), '<div class="scroll">' + mapa(wektor(R, 'lm_head', i), { w: [etW(d)[i]], kom: 5, opis: (r, c, v) => `<span class="chip">${esc(tt(c))}</span> logit <b>${fx(v)}</b>` }) + '</div>'],
       ['wyjscie', d.tryb === 'trening' ? 'Strata' : 'Softmax i wybór', d.tryb === 'trening' ? 'Porównanie z poprawnym tokenem daje stratę, z niej gradienty.' : 'Logity stają się prawdopodobieństwami, z nich wybieramy następny token.', '',
         slupki(top.map(([id, p]) => ({ eh: `<span class="chip${d.cel && d.cel[i] === id ? ' cel' : ''}">${esc(tt(id))}</span>`, v: p, t: proc(p) })), { max: 1 })],
     ];
@@ -125,7 +125,8 @@ strona({
         <p class="lead">LLM (duży model językowy, jak ChatGPT) robi jedną rzecz: patrzy na tekst i liczy, jaki token powinien być następny. Pisanie tekstu to powtarzanie tego w pętli.
         Poniżej działa prawdziwy model, MiniGPT: ${tysiace(SLAD.parametry)} wag, 2 bloki, 2 głowy atencji, wytrenowany w ${Math.round(SLAD.historia.czas_s / 60)} minuty.
         Przeglądarka liczy go na żywo.</p>
-        <p class="pierwszy">Pierwszy raz? Zacznij od <a href="#skrzynka">opowieści w 7 rozdziałach</a>: od czarnej skrzynki, przez wymiary na każdym etapie, do treningu, prefill i decode. Słowa podkreślone kropkami mają wyjaśnienie: najedź albo kliknij.</p>
+        <p>To dokładnie ten model, który powstaje w <a href="kurs/model.html">części 19 kursu</a>: ta sama budowa i te same wagi. Kurs dochodzi do niego po jednym elemencie, a tutaj widać całość naraz, razem z treningiem i pamięcią KV.</p>
+        <p class="pierwszy">Pierwszy raz widzisz sieć neuronową? Najpierw przejdź <a href="kurs/index.html">kurs</a>. Jeśli podstawy znasz, zacznij od <a href="#skrzynka">opowieści w 7 rozdziałach</a>: od czarnej skrzynki, przez wymiary na każdym etapie, do treningu, prefill i decode. Słowa podkreślone kropkami mają wyjaśnienie: najedź albo kliknij.</p>
         <div class="pytanie">
           <label for="prompt-start">Tekst na wejściu</label>
           <textarea id="prompt-start" rows="3" spellcheck="false">${esc(S.prompt)}</textarea>
@@ -165,13 +166,13 @@ strona({
         <li><a href="#tokenizer">Tokenizer</a>: jak tekst staje się liczbami.</li>
         <li><a href="#wyjscie">Logity i wybór tokenu</a>: co dokładnie wychodzi z modelu.</li>
         <li><a href="#trening">Trening</a>: skąd model wie, co pisać. W razie potrzeby zejdź do <a href="#strata">straty</a> i <a href="#gradient">gradientu</a>.</li>
-        <li><a href="#embedding">Embedding</a> i <a href="#atencja">atencja</a>: jak model widzi kontekst. Pomoże <a href="#matmul">mnożenie macierzy</a>.</li>
+        <li><a href="#embedding">Embedding</a>, <a href="#atencja">atencja</a> i <a href="#obrot">obrót</a>: jak model widzi kontekst i kolejność słów. Pomoże <a href="#matmul">mnożenie macierzy</a>.</li>
         <li><a href="#prefill">Prefill</a>, <a href="#decode">decode</a> i <a href="#kv-cache">pamięć KV</a>: jak naprawdę działa generacja.</li>
         <li><a href="#python">Python dla programisty</a> i <a href="#pytorch">PyTorch w pigułce</a>, potem <a href="#kod">kod linia po linii</a>.</li>
         <li><a href="#uruchom">Uruchom u siebie</a> i zmieniaj.</li>
       </ol>
       <h3>Dla programisty: cały model to jedna funkcja</h3>
-      <pre class="kod-wycinek">logity = model(ids)          # ids: lista numerów tokenów → dla każdej pozycji 128 liczb
+      <pre class="kod-wycinek">logity = model(ids)          # ids: lista numerów tokenów → dla każdej pozycji ${V} liczb
 
 # generacja to zwykła pętla (bez pamięci KV, najprościej)
 ids = tokenizer.encode("Ala ma ")
@@ -189,7 +190,7 @@ print(tokenizer.decode(ids))</pre>
       <ol class="drabina">
         <li><b>Poziom 0. LLM to funkcja.</b> Tekst wchodzi, wychodzi rozkład prawdopodobieństwa następnego tokenu. ${nizej(['wyjscie'], 'Zobacz')}</li>
         <li><b>Poziom 1. Mapa.</b> Tokenizer, embedding, bloki transformera, logity. ${nizej(['tokenizer', 'embedding', 'blok', 'wyjscie'], 'Etapy')}</li>
-        <li><b>Poziom 2. Wnętrze bloku.</b> LayerNorm, atencja z głowami i pamięcią KV, MLP, połączenia rezydualne. ${nizej(['layernorm', 'atencja', 'mlp'], 'Elementy')}</li>
+        <li><b>Poziom 2. Wnętrze bloku.</b> RMSNorm, atencja z głowami, obrotem i pamięcią KV, MLP, połączenia rezydualne. ${nizej(['rmsnorm', 'atencja', 'obrot', 'mlp'], 'Elementy')}</li>
         <li><b>Poziom 3. Operacje.</b> Tensory i ich kształty, mnożenie macierzy, softmax, funkcja aktywacji. ${nizej(['tensor', 'matmul', 'softmax', 'aktywacja', 'neuron'], 'Operacje')}</li>
         <li><b>Poziom 4. Uczenie.</b> Strata, pochodna, gradient, propagacja wsteczna, optymalizator. ${nizej(['strata', 'gradient', 'backprop', 'adam'], 'Matematyka')}</li>
       </ol>
@@ -245,15 +246,15 @@ strona({
     <section>
       <h2>Jak powstał słownik</h2>
       <p>Trening tokenizera to zwykłe liczenie, bez sieci neuronowej: w korpusie (${tysiace(SLAD.historia.tokenow)} tokenów po zakodowaniu) szukamy najczęstszej pary sąsiednich tokenów, sklejamy ją w nowy token i powtarzamy.
-      Pierwsze ${NCH} pozycji to pojedyncze znaki, następne ${V - NCH} to sklejenia w kolejności nauki. Częste słowa, jak <span class="chip">·jest</span>, stają się jednym tokenem; rzadsze, jak „psa”, zostają w kawałkach.</p>
+      Pierwsze ${NCH} pozycji to pojedyncze znaki, następne ${V - NCH} to sklejenia w kolejności nauki. Częste słowa, jak <span class="chip">·jest</span>, stają się jednym tokenem; inne, jak „psa” albo „dachu”, zostają w kawałkach.</p>
       <div class="slownik">${slownik}</div>
     </section>
     <section>
       <h2>Tokenizer w trzech trybach</h2>
       ${trzyTryby({
-        tr: `<p>Cały korpus koduje się <b>raz</b>, przed treningiem: ${tysiace(448876)} znaków → ${tysiace(SLAD.historia.tokenow)} id w jednym długim tensorze. Okna do treningu wycina się z tej listy.</p>`,
+        tr: `<p>Cały korpus koduje się <b>raz</b>, przed treningiem: ${tysiace(SLAD.historia.znakow)} znaków → ${tysiace(SLAD.historia.tokenow)} id w jednym długim tensorze. Okna do treningu wycina się z tej listy.</p>`,
         pf: `<p>Prompt → lista id, np. ${ids.length} tokenów. To jedyne <b>kodowanie</b> w czasie inferencji.</p>`,
-        dc: `<p>Tokenizer niczego nie koduje. Model zwraca od razu id nowego tokenu, który wraca na wejście. Tokenizer tylko <b>dekoduje</b> id na tekst, żeby pokazać go człowiekowi. Dlatego słowo „łące” powstaje w 4 krokach: ł, ą, c, e.</p>`,
+        dc: `<p>Tokenizer niczego nie koduje. Model zwraca od razu id nowego tokenu, który wraca na wejście. Tokenizer tylko <b>dekoduje</b> id na tekst, żeby pokazać go człowiekowi. Dlatego „w kuchni” powstaje w 2 krokach (·w, ·kuchni), a „na dachu” w 5: ·na, ·d, a, ch, u.</p>`,
       }, S.tryb)}
       ${nizej(['embedding', 'tensor'])}
     </section>`;
@@ -269,7 +270,7 @@ strona({
 // =====================================================================================
 // EMBEDDING
 // =====================================================================================
-// Rzut 128 wektorów tokenów na płaszczyznę (PCA: dwa kierunki największej zmienności), liczony raz
+// Rzut wektorów tokenów na płaszczyznę (PCA: dwa kierunki największej zmienności), liczony raz
 let PCA = null;
 function pca2() {
   if (PCA) return PCA;
@@ -303,29 +304,24 @@ function mapaEmbeddingow() {
   });
 }
 strona({
-  id: 'embedding', t: 'Embedding i pozycje', g: 'model', rodzic: 'start',
+  id: 'embedding', t: 'Embedding', g: 'model', rodzic: 'start',
   r() {
     const d = dane(), R = d.R, i = d.wybr, id = d.wiersze[i], w = wym(d);
     const tokE = transp(W['tok_emb.weight']);
     const uzyte = [...new Set(d.klucze)];
-    const gPos = zJson(SLAD.trening.grad['pos_emb.weight']);
+    const gE = transp(zJson(SLAD.trening.grad['tok_emb.weight'])), wPrz = [...new Set(SLAD.trening.x)];
     return `
     ${pasek()}
     <h1>Embedding: id tokenu na wektor</h1>
     <p class="lead">Liczba ${id} nic nie znaczy. Model zamienia ją na wektor ${C} liczb, biorąc wiersz nr ${id} z tabeli <code>tok_emb</code>.
-    Do tego dodaje wektor pozycji z drugiej tabeli, <code>pos_emb</code>. Obie tabele to wagi: na początku losowe, potem wyuczone.</p>
+    Tabela to wagi: na początku losowe, potem wyuczone. O miejscu tokenu w tekście ten wektor jeszcze nic nie mówi, tym zajmie się <a href="#obrot">obrót w atencji</a>.</p>
     ${intuicja('Jak współrzędne na mapie, tylko w 32 wymiarach zamiast 2. Trening przesuwa tokeny tak, że te, które grają podobną rolę w tekście, lądują blisko siebie. Niżej widać to na płaskiej mapie.')}
-    <div class="trzy">
-      <div><h3>tok_emb[id]</h3>${mapa(R.tok_emb, { w: etW(d), kom: 10, zw: i })}</div>
-      <div><h3>+ pos_emb[pozycja]</h3>${mapa(R.pos_emb, { w: d.wiersze.map((_, j) => 'poz ' + (d.od + j)), kom: 10, zw: i })}</div>
-      <div><h3>= x, wejście do bloku 0</h3>${mapa(R.x0, { w: etW(d), kom: 10, zw: i })}</div>
-    </div>
-    <p class="mala">Wiersz to token, kolumna to jedna z ${C} liczb jego wektora.</p>
+    <h3>x = tok_emb[ids], wejście do bloku 0</h3>
+    ${mapa(R.x0, { w: etW(d), kom: 18, zw: i })}
+    <p class="mala">Wiersz to token, kolumna to jedna z ${C} liczb jego wektora. Ten sam token w dwóch miejscach tekstu ma tu dwa identyczne wiersze, na przykład kropka.</p>
     <h2>Wybrany token <span class="chip zazn">${esc(tt(id))}</span> na pozycji ${d.od + i}</h2>
     <div class="paski">
       <div><span>tok_emb[${id}]</span>${mapa(wektor(R, 'tok_emb', i), { kom: 18 })}</div>
-      <div><span>pos_emb[${d.od + i}]</span>${mapa(wektor(R, 'pos_emb', i), { kom: 18 })}</div>
-      <div><span>suma</span>${mapa(wektor(R, 'x0', i), { kom: 18 })}</div>
     </div>
     <section>
       <h2>Cała tabela tokenów: ${V} wierszy po ${C} liczb</h2>
@@ -335,18 +331,18 @@ strona({
       <p>32 liczb nie da się narysować, więc rzutujemy je na dwa kierunki, w których wektory różnią się najbardziej (PCA). Kolor: <span class="l-tr-t">imiona</span>, <span class="l-val-t">zwierzęta</span>, szare: reszta (pojedyncze znaki bez podpisów).
       Widać, że model grupuje tokeny według <b>roli w zdaniu</b>, nie znaczenia: imiona po spacji (·Kuba, ·Zosia) leżą obok zwierząt po spacji z wielkiej litery (·Pies, ·Koń), bo jedne i drugie zaczynają zdanie jako podmiot.</p>
       ${mapaEmbeddingow()}
-      <p>Ta sama macierz pracuje też na końcu modelu jako <code>lm_head</code>: logit tokenu to iloczyn skalarny wektora wyjściowego z jego wierszem. Tak robi GPT-2; to oszczędza wagi i wiąże „co token znaczy” na wejściu i na wyjściu.</p>
+      <p>Na końcu modelu pracuje druga macierz tego samego kształtu, <code>lm_head</code>, i ona ma własne wagi. Pierwsza mówi, co token znaczy, gdy model go czyta, druga, kiedy warto go wypisać. GPT-2 używał w obu miejscach jednej tabeli (weight tying), co oszczędza wagi.</p>
     </section>
     <section>
       <h2>Embedding w trzech trybach</h2>
       ${trzyTryby({
-        tr: `<p>${ksz([['B', 32], ['T', 64]])} → ${ksz([['B', 32], ['T', 64], ['C', C]])}. Pozycje 0..63 w każdym oknie.</p>
-             <p>Gradient trafia do wierszy <code>pos_emb</code> tylko tych pozycji, które były w danych. Poniżej gradient z przykładu (${SLAD.trening.x.length} tokenów): wiersze ${SLAD.trening.x.length}..63 są puste.</p>
-             <div class="scroll">${mapa(transp(gPos), { kom: 7, staly: true, k: Array.from({ length: BLOK }, (_, j) => String(j)) })}</div>`,
-        pf: `<p>${ksz([['B', 1], ['T', w.T]])} → ${ksz([['B', 1], ['T', w.T], ['C', C]])}. Pozycje 0..${(d.tryb === 'prefill' ? d.T : KROKI[0].wej.length) - 1}.</p>`,
-        dc: `<p>${ksz([['B', 1], ['T', 1]])} → ${ksz([['B', 1], ['T', 1], ['C', C]])}. Jeden token, ale pozycja nie jest 0: to <code>start_pos</code>, liczba tokenów już w pamięci. Dlatego <code>forward</code> ma parametr <code>start_pos</code>.</p>`,
+        tr: `<p>${ksz([['B', 32], ['T', 64]])} → ${ksz([['B', 32], ['T', 64], ['C', C]])}.</p>
+             <p>Gradient trafia tylko do wierszy tych tokenów, które były w tekście. Poniżej gradient z przykładu, kolumna to token: w przykładzie jest ${wPrz.length} różnych tokenów, pozostałe kolumny są puste.</p>
+             <div class="scroll">${mapa(gE, { kom: 6, staly: true, zk: wPrz })}</div>`,
+        pf: `<p>${ksz([['B', 1], ['T', w.T]])} → ${ksz([['B', 1], ['T', w.T], ['C', C]])}. Każdy token promptu bierze swój wiersz.</p>`,
+        dc: `<p>${ksz([['B', 1], ['T', 1]])} → ${ksz([['B', 1], ['T', 1], ['C', C]])}. Jeden token, jeden wiersz z tabeli.</p>`,
       }, d.tryb)}
-      ${nizej(['blok', 'tensor', 'matmul'])}
+      ${nizej(['blok', 'obrot', 'tensor', 'matmul'])}
     </section>`;
   },
 });
@@ -371,16 +367,16 @@ strona({
     ${pasek()}
     <h1>Blok transformera</h1>
     <p class="lead">Blok to dwa kroki. Najpierw <b>atencja</b>: tokeny wymieniają się informacjami. Potem <b>MLP</b>: każdy token osobno przetwarza to, co zebrał.
-    Przed każdym krokiem jest LayerNorm, a wynik jest <b>dodawany</b> do wektora, nie wstawiany w jego miejsce. MiniGPT ma ${NL} takie bloki, GPT-3 ma 96.</p>
+    Przed każdym krokiem jest RMSNorm, a wynik jest <b>dodawany</b> do wektora, nie wstawiany w jego miejsce. MiniGPT ma ${NL} takie bloki, GPT-3 ma 96.</p>
     ${intuicja('Jak zebranie zespołu: najpierw wszyscy wymieniają się informacjami (atencja), potem każdy sam przemyśla to, co usłyszał (MLP). Każdy dopisuje swoje notatki do wspólnej kartki (dodawanie), nic nie jest wymazywane.')}
     <div class="schemat">
       <div class="sch-x">x <small>[B, T, C]</small></div>
-      <div class="sch-gal"><a href="#layernorm">LayerNorm 1</a><span>→</span><a href="#atencja">Atencja</a><span>→</span><b>+ x</b></div>
-      <div class="sch-gal"><a href="#layernorm">LayerNorm 2</a><span>→</span><a href="#mlp">MLP</a><span>→</span><b>+ x</b></div>
+      <div class="sch-gal"><a href="#rmsnorm">RMSNorm 1</a><span>→</span><a href="#atencja">Atencja</a><span>→</span><b>+ x</b></div>
+      <div class="sch-gal"><a href="#rmsnorm">RMSNorm 2</a><span>→</span><a href="#mlp">MLP</a><span>→</span><b>+ x</b></div>
       <div class="sch-x">wyjście <small>[B, T, C], ten sam kształt</small></div>
     </div>
-    <pre class="kod-wycinek">x = x + self.attn(self.ln1(x), cache)    # residual: dodajemy, nie nadpisujemy
-x = x + self.mlp(self.ln2(x))</pre>
+    <pre class="kod-wycinek">x = x + self.attn(self.norm1(x), start_pos, cache)    # residual: dodajemy, nie nadpisujemy
+x = x + self.mlp(self.norm2(x))</pre>
     <h2>Strumień rezydualny tokenu <span class="chip zazn">${esc(tt(d.wiersze[i]))}</span></h2>
     <p>Wektor tokenu przechodzi przez wszystkie bloki. Każda podwarstwa dopisuje do niego poprawkę. Wiersze poniżej to ten sam wektor po kolejnych krokach.</p>
     ${mapa(M, { w: etapy.map(e => e[1]), kom: 18 })}
@@ -392,47 +388,48 @@ x = x + self.mlp(self.ln2(x))</pre>
     ${trzyTryby({
       tr: `<p>Wejście i wyjście ${ksz([['B', 32], ['T', 64], ['C', C]])}. Wszystkie pozycje liczą się równolegle.</p>`,
       pf: `<p>${ksz([['B', 1], ['T', KROKI[0].wej.length], ['C', C]])}. Tak samo jak w treningu, plus atencja zapisuje K i V do pamięci.</p>`,
-      dc: `<p>${ksz([['B', 1], ['T', 1], ['C', C]])}. LayerNorm, MLP i dodawanie działają na jednym wektorze. Tylko atencja sięga do innych tokenów, przez pamięć KV.</p>`,
+      dc: `<p>${ksz([['B', 1], ['T', 1], ['C', C]])}. RMSNorm, MLP i dodawanie działają na jednym wektorze. Tylko atencja sięga do innych tokenów, przez pamięć KV.</p>`,
     }, d.tryb)}
-    ${nizej(['layernorm', 'atencja', 'mlp'])}</section>`;
+    ${nizej(['rmsnorm', 'atencja', 'mlp'])}</section>`;
   },
 });
 
 // =====================================================================================
-// LAYERNORM
+// RMSNORM
 // =====================================================================================
 strona({
-  id: 'layernorm', t: 'LayerNorm', g: 'model', rodzic: 'blok',
+  id: 'rmsnorm', t: 'RMSNorm', g: 'model', rodzic: 'blok',
   r() {
-    const d = dane(), R = d.R, i = d.wybr, l = S.warstwa, typ = S.lnTyp;
-    const wej = typ === 'ln1' ? (l === 0 ? 'x0' : `blocks.${l - 1}`) : `blocks.${l}.po_attn`;
-    const x = Array.from(wiersz(R[wej], i)), mu = x.reduce((a, b) => a + b, 0) / C;
-    const sd = Math.sqrt(x.reduce((a, b) => a + (b - mu) ** 2, 0) / C + 1e-5);
-    const n = ten([1, C], Float32Array.from(x, v => (v - mu) / sd));
-    const g = W[`blocks.${l}.${typ}.weight`], b = W[`blocks.${l}.${typ}.bias`];
+    const d = dane(), R = d.R, i = d.wybr, l = S.warstwa, typ = S.normTyp === 'norm2' ? 'norm2' : 'norm1';
+    const wej = typ === 'norm1' ? (l === 0 ? 'x0' : `blocks.${l - 1}`) : `blocks.${l}.po_attn`;
+    const x = Array.from(wiersz(R[wej], i)), rms = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / C + 1e-5);
+    const g = W[`blocks.${l}.${typ}.g`], pary = d.wiersze.map((id, j) => [id, norma(wiersz(R[wej], j))]);
     return `
     ${pasek()}
-    <h1>LayerNorm: ta sama skala dla każdego wektora</h1>
-    <p class="lead">Wektor tokenu po kilku dodawaniach może mieć liczby bardzo różnej wielkości. LayerNorm sprowadza go do średniej 0 i odchylenia 1, a potem mnoży przez wyuczone γ i dodaje β.
+    <h1>RMSNorm: ta sama skala dla każdego wektora</h1>
+    <p class="lead">Wektor tokenu po kilku dodawaniach może być długi albo krótki. RMSNorm dzieli go przez jedną liczbę, pierwiastek ze średniej kwadratów, a potem mnoży każdą pozycję przez jej wyuczoną wagę g.
     Działa na każdym tokenie osobno.</p>
     <div class="przelaczniki">
       <span>Blok:</span>${[0, 1].map(k => `<button class="mini${k === l ? ' akt' : ''}" data-warstwa="${k}">${k}</button>`).join('')}
-      <span>Który:</span>${['ln1', 'ln2'].map(k => `<button class="mini${k === typ ? ' akt' : ''}" data-ln="${k}">${k === 'ln1' ? 'przed atencją' : 'przed MLP'}</button>`).join('')}
+      <span>Który:</span>${['norm1', 'norm2'].map(k => `<button class="mini${k === typ ? ' akt' : ''}" data-norm="${k}">${k === 'norm1' ? 'przed atencją' : 'przed MLP'}</button>`).join('')}
     </div>
-    <div class="wzor">y = (x − μ) / √(σ² + ε) · γ + β</div>
+    <div class="wzor">y = x / √(średnia x² + ε) · g</div>
     <div class="paski">
       <div><span>x</span>${mapa(ten([1, C], Float32Array.from(x)), { kom: 18 })}</div>
-      <div><span>(x − μ) / σ</span>${mapa(n, { kom: 18 })}</div>
-      <div><span>γ (waga)</span>${mapa(g, { kom: 18 })}</div>
-      <div><span>β (bias)</span>${mapa(b, { kom: 18 })}</div>
+      <div><span>x / rms</span>${mapa(ten([1, C], Float32Array.from(x, v => v / rms)), { kom: 18 })}</div>
+      <div><span>g (wagi)</span>${mapa(ten([1, C], g.d), { kom: 18 })}</div>
       <div><span>y</span>${mapa(wektor(R, `blocks.${l}.${typ}`, i), { kom: 18 })}</div>
     </div>
-    <div class="liczby"><div><b>${fx(mu, 3)}</b><span>średnia μ</span></div><div><b>${fx(sd, 3)}</b><span>odchylenie σ</span></div><div><b>${C}</b><span>liczb w wektorze</span></div></div>
-    <p>Bez normalizacji kolejne bloki dostawałyby liczby coraz większe albo coraz mniejsze, a trening byłby niestabilny. GPT-2 i nowsze stawiają LayerNorm <b>przed</b> atencją i MLP (pre-norm); oryginalny transformer z 2017 r. stawiał go po.</p>
-    <section><h2>LayerNorm w trzech trybach</h2>
+    <div class="liczby"><div><b>${fx(norma(x), 3)}</b><span>długość x</span></div><div><b>${fx(rms, 3)}</b><span>rms, przez tyle dzielimy</span></div><div><b>${fx(Math.sqrt(C), 2)}</b><span>długość po podzieleniu, zawsze √${C}</span></div></div>
+    <h2>Długości przed normalizacją</h2>
+    <p>Każdy token ma wektor innej długości. Po podzieleniu wszystkie mają √${C} ≈ ${fx(Math.sqrt(C), 2)}, zostaje tylko kierunek.</p>
+    ${slupki(pary.map(([id, v], j) => ({ eh: `<span class="chip${j === i ? ' zazn' : ''}">${esc(tt(id))}</span><small>poz ${d.od + j}</small>`, v, t: fx(v) })))}
+    <p>Bez normalizacji kolejne bloki dostawałyby liczby coraz większe albo coraz mniejsze, a trening byłby niestabilny. W <a href="kurs/blok.html">części 14 kursu</a> widać to na małym modelu: bez niej udaje się tylko 284 z 1000 prób nauki, z nią 765.</p>
+    <p>RMSNorm to prostszy następca <b>LayerNorm</b> z GPT-2 i GPT-3. LayerNorm najpierw odejmuje od wektora jego średnią, a na końcu dodaje jeszcze jeden wyuczony wektor β. Okazało się, że bez tego działa równie dobrze i szybciej. Oba stawia się <b>przed</b> atencją i MLP (pre-norm); oryginalny transformer z 2017 r. normalizował po nich.</p>
+    <section><h2>RMSNorm w trzech trybach</h2>
     ${trzyTryby({
-      tr: `<p>${ksz([['B', 32], ['T', 64], ['C', C]])}, każdy z 2048 wektorów osobno. γ i β dostają gradienty i się uczą.</p>`,
-      pf: `<p>Każdy z ${KROKI[0].wej.length} wektorów promptu osobno. γ i β stałe.</p>`,
+      tr: `<p>${ksz([['B', 32], ['T', 64], ['C', C]])}, każdy z 2048 wektorów osobno. Wagi g dostają gradienty i się uczą. Na starcie to same jedynki.</p>`,
+      pf: `<p>Każdy z ${KROKI[0].wej.length} wektorów promptu osobno. Wagi g stałe.</p>`,
       dc: `<p>Jeden wektor. Wynik nie zależy od innych tokenów, więc niczego nie trzeba pamiętać.</p>`,
     }, d.tryb)}
     ${nizej(['tensor'])}</section>`;
@@ -462,7 +459,7 @@ strona({
     ${pasek()}
     <h1>Atencja: każdy token pyta, na które wcześniejsze tokeny patrzeć</h1>
     <p class="lead">Każdy token liczy trzy wektory: <b>Q</b> (zapytanie: czego szukam), <b>K</b> (klucz: co oferuję), <b>V</b> (wartość: co przekażę).
-    Dopasowanie Q jednego tokenu do K innych mówi, ile z ich V wziąć. Dwie głowy robią to niezależnie, każda na swoich 16 liczbach.</p>
+    Dopasowanie Q jednego tokenu do K innych mówi, ile z ich V wziąć. Dwie głowy robią to niezależnie, każda na swoich 16 liczbach. Przed porównaniem Q i K są <a href="#obrot">obracane o miejsce w tekście</a>, żeby liczyła się też kolejność.</p>
     ${intuicja('Jak wyszukiwarka: Q to wpisane hasło, K to tytuły stron, V to ich treść. Wynik to mieszanka treści wszystkich stron, w której więcej jest z tych, których tytuł lepiej pasuje do hasła. Tyle że każdy token jednocześnie szuka i jest szukany, a hasła i tytuły model wymyśla sam w treningu.')}
     <div class="przelaczniki">
       <span>Blok:</span>${[0, 1].map(x => `<button class="mini${x === l ? ' akt' : ''}" data-warstwa="${x}">${x}</button>`).join('')}
@@ -489,11 +486,11 @@ strona({
     </div>
 
     <h2>3. Skąd Q, K i V</h2>
-    <p>Jedna warstwa liniowa <code>qkv</code> mnoży wektor po LayerNorm (${C} liczb) przez macierz ${3 * C}×${C}. Wynik dzielimy na Q, K, V po ${C} liczb, a każde z nich na 2 głowy po ${HD}.</p>
+    <p>Trzy macierze <code>Wq</code>, <code>Wk</code>, <code>Wv</code>, każda ${C}×${C}, mnożą ten sam wektor po RMSNorm (${C} liczby). Każdy wynik dzielimy na 2 głowy po ${HD} liczb. Poniżej trzy wyniki obok siebie, jeszcze przed obrotem.</p>
     <div class="scroll">${mapa(R[p + 'qkv'], { w: etW(d), k: qkvEt, kom: 9, zw: i })}</div>
     <div class="trzy">
-      <div><h3>Q głowy ${h} ${ksz([['T', d.T], ['D', HD]])}</h3>${mapa(q, { w: etW(d), kom: 11, zw: i })}</div>
-      <div><h3>K głowy ${h} ${ksz([['Tk', Tk], ['D', HD]])}</h3>${mapa(k, { w: etK(d), kom: 11, zw: d.tryb === 'decode' ? Tk - 1 : null })}</div>
+      <div><h3>Q głowy ${h} po obrocie ${ksz([['T', d.T], ['D', HD]])}</h3>${mapa(q, { w: etW(d), kom: 11, zw: i })}</div>
+      <div><h3>K głowy ${h} po obrocie ${ksz([['Tk', Tk], ['D', HD]])}</h3>${mapa(k, { w: etK(d), kom: 11, zw: d.tryb === 'decode' ? Tk - 1 : null })}</div>
       <div><h3>V głowy ${h} ${ksz([['Tk', Tk], ['D', HD]])}</h3>${mapa(v, { w: etK(d), kom: 11, zw: d.tryb === 'decode' ? Tk - 1 : null })}</div>
     </div>
     ${d.tryb === 'decode' ? '<p class="mala">W decode K i V mają tyle wierszy, ile tokenów jest w pamięci. Zaznaczony wiersz to ten dopisany w tym kroku, reszta przyszła z pamięci.</p>' : ''}
@@ -503,28 +500,111 @@ strona({
     <div class="glowy">${wszystkie.map(([ll, hh]) => `<div class="${ll === l && hh === h ? 'akt' : ''}" data-lh="${ll},${hh}"><h4>blok ${ll}, głowa ${hh}</h4>
       ${mapa(zMaska(plaster(R[`blocks.${ll}.attn.weights`], hh), d), { typ: 'seq', max: 1, kom: 7, zw: i, opis: opisWagi(d) })}</div>`).join('')}</div>
 
-    <h2>5. Sklejenie głów i projekcja</h2>
-    <p>Wyniki dwóch głów (po 16 liczb) sklejamy w wektor 32 liczb i mnożymy przez macierz <code>proj</code> 32×32. To wynik atencji, który blok dodaje do wektora tokenu.</p>
+    <h2>5. Sklejenie głów i macierz Wo</h2>
+    <p>Wyniki dwóch głów (po 16 liczb) sklejamy w wektor 32 liczb i mnożymy przez macierz <code>Wo</code> 32×32, która miesza je ze sobą. To wynik atencji, który blok dodaje do wektora tokenu.</p>
     <div class="dwie">
       <div><h3>sklejone głowy</h3>${mapa(R[p + 'y'], { w: etW(d), kom: 9, zw: i })}</div>
-      <div><h3>po projekcji</h3>${mapa(R[p + 'proj'], { w: etW(d), kom: 9, zw: i })}</div>
+      <div><h3>po Wo</h3>${mapa(R[p + 'Wo'], { w: etW(d), kom: 9, zw: i })}</div>
     </div>
-    <p><code>F.scaled_dot_product_attention</code> robi kroki 1-2 jedną funkcją, na GPU szybkim jądrem (FlashAttention), i nie zwraca wag. Do wizualizacji liczymy je osobno funkcją <code>attention_by_hand</code>; wynik jest ten sam.</p>
+    <p>Kod liczy atencję czterema zwykłymi liniami, tak jak kurs. PyTorch ma na to gotową funkcję <code>F.scaled_dot_product_attention(q, k, v, is_causal=True)</code>: daje ten sam wynik, na GPU liczy szybkim jądrem (FlashAttention), ale nie zwraca wag, więc nie byłoby czego tu rysować.</p>
     <section><h2>Atencja w trzech trybach</h2>
     ${trzyTryby({
-      tr: `<p>Q, K, V: ${ksz([['B', 32], ['H', NH], ['T', 64], ['D', HD]])}. Wagi ${ksz([['B', 32], ['H', NH], ['T', 64], ['T', 64]])} z maską przyczynową (<code>is_causal=True</code>).</p>
+      tr: `<p>Q, K, V: ${ksz([['B', 32], ['H', NH], ['T', 64], ['D', HD]])}. Wagi ${ksz([['B', 32], ['H', NH], ['T', 64], ['T', 64]])} z maską przyczynową.</p>
            <p>Maska pozwala uczyć wszystkie pozycje naraz: pozycja 5 nie widzi 6, więc zgadywanie 6 jest uczciwe. Jedno okno daje 64 zadania.</p>`,
       pf: `<p>To samo co w treningu: ${ksz([['T', w.T], ['T', w.T]])} z maską. Różnica: K i V każdego tokenu trafiają do pamięci KV (<code>cache.update</code>).</p>`,
       dc: `<p>Q tylko dla nowego tokenu ${ksz([['H', NH], ['T', 1], ['D', HD]])}, K i V z pamięci ${ksz([['H', NH], ['Tk', d.tryb === 'decode' ? d.Tk : 'T+n'], ['D', HD]])}. Wagi mają jeden wiersz.</p>
-           <p>Maski nie trzeba (<code>is_causal=False</code>): w pamięci jest tylko przeszłość. Gdyby zostawić <code>is_causal=True</code> przy 1 zapytaniu, PyTorch zakryłby wszystko poza pierwszym kluczem.</p>`,
+           <p>Maski nie trzeba: w pamięci jest tylko przeszłość. Dlatego w kodzie stoi przed nią warunek <code>if T > 1</code>.</p>`,
     }, d.tryb)}
-    ${nizej(['kv-cache', 'matmul', 'softmax', 'tensor'])}</section>`;
+    ${nizej(['obrot', 'kv-cache', 'matmul', 'softmax', 'tensor'])}</section>`;
   },
   po(el) {
     el.querySelectorAll('[data-lh]').forEach(x => x.onclick = () => { [S.warstwa, S.glowa] = x.dataset.lh.split(',').map(Number); odswiez(); });
   },
 });
 function wybierzPoz(r) { if (S.tryb === 'trening') S.pozTr = r; else S.pozPf = r; odswiez(); }
+
+// =====================================================================================
+// OBRÓT (RoPE)
+// =====================================================================================
+// Osiem par liczb głowy jako strzałki: cienka przed obrotem, gruba po obrocie
+function tarcze(v0, v1, poz) {
+  const n = HD / 2, m = Math.max(1e-9, ...Array.from({ length: n }, (_, p) => Math.hypot(v0[2 * p], v0[2 * p + 1])));
+  return `<div class="tarcze">${Array.from({ length: n }, (_, p) => {
+    const xy = v => [50 + 42 * v[2 * p] / m, 50 - 42 * v[2 * p + 1] / m], a = xy(v0), b = xy(v1), st = poz * PREDKOSC[p] * 180 / Math.PI;
+    return `<figure><svg viewBox="0 0 100 100" role="img" aria-label="para ${p}: obrót o ${fx(st, 0)} stopni"><circle cx="50" cy="50" r="46" class="ta-o"/><path d="M50 4V96M4 50H96" class="ta-os"/>
+      <line x1="50" y1="50" x2="${a[0].toFixed(1)}" y2="${a[1].toFixed(1)}" class="ta-p"/><circle cx="${a[0].toFixed(1)}" cy="${a[1].toFixed(1)}" r="2.5" class="ta-pk"/>
+      <line x1="50" y1="50" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" class="ta-n"/><circle cx="${b[0].toFixed(1)}" cy="${b[1].toFixed(1)}" r="4" class="ta-nk"/></svg>
+      <figcaption>para ${p}<br><b>${fx(st, st < 10 ? 1 : 0)}°</b></figcaption></figure>`;
+  }).join('')}</div>`;
+}
+const skalarnie = (a, b) => a.reduce((s, x, k) => s + x * b[k], 0);
+const obroc1 = (v, poz) => Array.from(rope(ten([1, 1, HD], Float32Array.from(v)), poz).d);
+function bezObrotu(fn) {
+  const st = PREDKOSC.slice();
+  PREDKOSC.fill(0);
+  try { return fn(); } finally { st.forEach((v, k) => { PREDKOSC[k] = v; }); }
+}
+strona({
+  id: 'obrot', t: 'Miejsce jako obrót (RoPE)', g: 'model', rodzic: 'atencja', za: 'atencja',
+  r() {
+    const d = dane(), i = d.wybr, l = S.warstwa, h = S.glowa, p = `blocks.${l}.attn.`, poz = d.od + i, s = zakres(S.obrS ?? 0, 0, 40);
+    const v0 = Array.from(wiersz(plaster(d.R[p + 'q0'], h), i)), v1 = Array.from(wiersz(plaster(d.R[p + 'q'], h), i));
+    // drugi token do pary: ten, na który wybrany patrzy najmocniej; jego klucz przed obrotem liczymy z całego tekstu
+    const ids = d.klucze, cale = forward(ids, null, 0), Tk = ids.length, wg = wiersz(plaster(d.R[p + 'weights'], h), i);
+    const j = Array.from(wg).indexOf(Math.max(...wg)), k0 = Array.from(wiersz(plaster(cale[p + 'k0'], h), j));
+    const razem = skalarnie(obroc1(v0, poz + s), obroc1(k0, j + s)), bez = skalarnie(v0, k0), teraz = skalarnie(v1, obroc1(k0, j));
+    const top = R => topk(softmax(wiersz(R.lm_head, Tk - 1)), 4), lista = t => slupki(t.map(([id, v]) => ({ eh: `<span class="chip">${esc(tt(id))}</span>`, v, t: proc(v) })), { max: 1 });
+    const chip = x => `<span class="chip">${esc(tt(x))}</span>`;
+    return `
+    ${pasek()}
+    <h1>Obrót: skąd model wie, co stoi wcześniej, a co później</h1>
+    <p class="lead">Embedding mówi, <b>jaki</b> to token, ale nie <b>gdzie</b> stoi. Sama atencja też tego nie wie: porównuje pytanie z każdym kluczem tak samo, bez względu na kolejność.
+    Dlatego przed porównaniem Q i K są obracane o kąt, który zależy od miejsca w tekście. To jest RoPE (rotary position embedding), używane w większości nowych modeli.</p>
+    ${intuicja('Jak osiem wskazówek zegara, każda o innej prędkości. Token na miejscu 5 ma wskazówki przesunięte o 5 kroków. Gdy dwa tokeny się porównują, liczy się tylko różnica wskazań, czyli odległość między nimi.')}
+    <div class="przelaczniki">
+      <span>Blok:</span>${[0, 1].map(x => `<button class="mini${x === l ? ' akt' : ''}" data-warstwa="${x}">${x}</button>`).join('')}
+      <span>Głowa:</span>${[0, 1].map(x => `<button class="mini${x === h ? ' akt' : ''}" data-glowa="${x}">${x}</button>`).join('')}
+    </div>
+    <h2>Pytanie tokenu <span class="chip zazn">${esc(tt(d.wiersze[i]))}</span> na miejscu ${poz}</h2>
+    <p>${HD} liczb głowy to ${HD / 2} par. Para to strzałka na płaszczyźnie. Cienka strzałka jest przed obrotem, gruba po nim. Pierwsza para obraca się najszybciej, ostatnia prawie stoi. Długość strzałki się nie zmienia. Kliknij inny token w pasku u góry, a kąty się zmienią.</p>
+    ${tarcze(v0, v1, poz)}
+    <div class="paski">
+      <div><span>q przed obrotem</span>${mapa(ten([1, HD], Float32Array.from(v0)), { kom: 22 })}</div>
+      <div><span>q po obrocie o miejsce ${poz}</span>${mapa(ten([1, HD], Float32Array.from(v1)), { kom: 22 })}</div>
+    </div>
+    <div class="scroll"><table class="wagi-tab"><thead><tr><th>Para</th>${PREDKOSC.map((_, k) => `<th>${k}</th>`).join('')}</tr></thead><tbody>
+      <tr><td>obrót na jeden token</td>${PREDKOSC.map(v => `<td>${fx(v * 180 / Math.PI, 1)}°</td>`).join('')}</tr>
+      <tr><td>pełny obrót co</td>${PREDKOSC.map(v => `<td>${fx(2 * Math.PI / v, 0)} tok.</td>`).join('')}</tr></tbody></table></div>
+    <p class="mala">Szybkie pary rozróżniają sąsiadów, wolne odległości rzędu całego tekstu. W kodzie: <code>kat = pozycja · 100^(−para / 8)</code>. To zwykłe liczby ze wzoru, nie wagi, więc obrót nie dodaje modelowi ani jednej liczby do nauczenia.</p>
+
+    <h2>Liczy się tylko odległość</h2>
+    <p>Token ${chip(d.wiersze[i])} (miejsce ${poz}) patrzy w tej głowie najmocniej na ${chip(ids[j])} (miejsce ${j}). Przesuń oba o tyle samo, jakby przed nimi stał dłuższy tekst:</p>
+    <label for="obr-s">Przesunięcie: <b>${s}</b> tokenów, miejsca ${poz + s} i ${j + s}</label>
+    <input type="range" id="obr-s" min="0" max="40" step="1" value="${s}">
+    <div class="liczby"><div><b>${fx(razem, 3)}</b><span>q · k po przesunięciu obu</span></div><div><b>${fx(teraz, 3)}</b><span>q · k bez przesunięcia</span></div><div><b>${fx(bez, 3)}</b><span>q · k, gdyby obrotu nie było</span></div></div>
+    <p>Dwie pierwsze liczby są zawsze równe: oba wektory obróciły się o tyle samo, więc kąt między nimi został. Dlatego wzorzec, którego model nauczył się na początku tekstu, działa też dalej.</p>
+
+    <h2>Co się stanie, gdy obrót wyłączyć</h2>
+    <p>Te same wagi, ten sam tekst z paska u góry, tylko wszystkie kąty równe zero:</p>
+    <div class="dwie"><div><h3>Z obrotem</h3>${lista(top(cale))}</div><div><h3>Bez obrotu</h3>${lista(top(bezObrotu(() => forward(ids, null, 0))))}</div></div>
+    <p class="mala">Model uczył się z obrotem, więc bez niego dostaje dane, jakich nigdy nie widział. To pokazuje, że z niego korzysta, a nie jak dobry byłby model uczony bez niego.</p>
+
+    <h2>A tabela pozycji?</h2>
+    <p>GPT-2 i GPT-3 robiły to inaczej: miały drugą tabelę, z wyuczonym wektorem dla każdego miejsca, i dodawały go do embeddingu. Taka tabela ma stałą liczbę wierszy, więc model nie przyjmie dłuższego tekstu, a miejsca 5 i 6 są dla niego dwoma niezwiązanymi wektorami. Obrót nie ma tych wad. MiniGPT i tak trzyma się okna ${BLOK} tokenów, bo tylko na takich się uczył i tyle miejsc ma jego pamięć KV.</p>
+    <section><h2>Obrót w trzech trybach</h2>
+    ${trzyTryby({
+      tr: '<p>Miejsca 0 do 63 w każdym oknie. Obrót nie ma wag, ale gradient przez niego przechodzi do <code>Wq</code> i <code>Wk</code>.</p>',
+      pf: `<p>Miejsca 0 do ${KROKI[0].wej.length - 1}. Do pamięci KV trafiają klucze już obrócone.</p>`,
+      dc: '<p>Jeden token, ale jego miejsce nie jest 0, tylko <code>start_pos</code>: tyle, ile tokenów jest już w pamięci. Starych kluczy nie obracamy drugi raz, bo ich miejsce się nie zmieniło.</p>',
+    }, d.tryb)}
+    ${nizej(['atencja', 'kv-cache', 'wektory'])}</section>`;
+  },
+  po(el) {
+    const r = el.querySelector('#obr-s');
+    r.oninput = () => { S.obrS = +r.value; odswiez(); };
+  },
+});
+
 
 // =====================================================================================
 // MLP
@@ -558,11 +638,11 @@ strona({
     return `
     ${pasek()}
     <h1>Logity: ${V} liczb, po jednej na każdy token</h1>
-    <p class="lead">Na końcu wektor tokenu przechodzi przez ostatni LayerNorm i warstwę <code>lm_head</code>. Logit tokenu v to iloczyn skalarny wektora z wierszem v tabeli embeddingów:
-    im bardziej wektor „przypomina” token, tym większy logit. Softmax zamienia logity na prawdopodobieństwa.</p>
-    ${intuicja('Jak głosowanie: każdy ze 128 kandydatów dostaje punkty (logity), softmax zamienia punkty na procenty, a potem wybieramy zwycięzcę albo losujemy według procentów.')}
+    <p class="lead">Na końcu wektor tokenu przechodzi przez ostatni RMSNorm i warstwę <code>lm_head</code>. Logit tokenu v to iloczyn skalarny wektora z wierszem v tej macierzy:
+    im bardziej wektor pasuje do wiersza tokenu, tym większy logit. Softmax zamienia logity na prawdopodobieństwa.</p>
+    ${intuicja(`Jak głosowanie: każdy ze ${V} kandydatów dostaje punkty (logity), softmax zamienia punkty na procenty, a potem wybieramy zwycięzcę albo losujemy według procentów.`)}
     <div class="paski">
-      <div><span>wektor po ln_f, ${C}</span>${mapa(wektor(R, 'ln_f', i), { kom: 18 })}</div>
+      <div><span>wektor po norm_f, ${C}</span>${mapa(wektor(R, 'norm_f', i), { kom: 18 })}</div>
       <div><span>logity, ${V}</span>${mapa(ten([1, V], Float32Array.from(lg)), { kom: 6, opis: (r, c, v) => `<span class="chip">${esc(tt(c))}</span> logit <b>${fx(v)}</b>` })}</div>
     </div>
     <div class="dwie">
@@ -577,7 +657,7 @@ strona({
     </div>
     ${d.tryb === 'prefill' ? `<section><h2>W prefill logity są dla każdej pozycji, ale potrzebna jest tylko ostatnia</h2>
       <p>Model liczy ${ksz([['T', d.T], ['V', V]])} logitów. Do wyboru następnego tokenu używamy ostatniego wiersza. W produkcji liczy się tylko ten wiersz, bo reszta to strata czasu; tu zostawiamy wszystkie, żeby było widać, co model myśli na każdej pozycji.</p>
-      ${mapa(R.lm_head, { w: etW(d), kom: 5, zw: d.T - 1 })}</section>` : ''}
+      <div class="scroll">${mapa(R.lm_head, { w: etW(d), kom: 5, zw: d.T - 1 })}</div></section>` : ''}
     ${blokTr}
     <section><h2>Logity w trzech trybach</h2>
     ${trzyTryby({
@@ -614,16 +694,16 @@ strona({
     <h1>Trening: model zgaduje, mylimy się, poprawiamy wagi</h1>
     <p class="lead">Na początku wagi są losowe i model zgaduje na ślepo: strata ≈ ln(${V}) = ${fx(Math.log(V), 2)}.
     Trening to ${tysiace(h.kroki)} razy powtórzona pętla: pokaż kawałek tekstu, policz, jak bardzo model się pomylił, policz gradient, przesuń wagi.</p>
-    ${intuicja('Jak nauka z kluczem odpowiedzi: model zgaduje następne słowo w każdym miejscu tekstu, sprawdzamy z prawdziwym tekstem i każdą z 31 616 gałek przekręcamy odrobinę w stronę, która zmniejszyłaby błąd.')}
+    ${intuicja('Jak nauka z kluczem odpowiedzi: model zgaduje następne słowo w każdym miejscu tekstu, sprawdzamy z prawdziwym tekstem i każdą z 30 880 gałek przekręcamy odrobinę w stronę, która zmniejszyłaby błąd.')}
     <div class="liczby">
-      <div><b>${fx(h.ewaluacje[0].train, 2)} → ${fx(h.ewaluacje[h.ewaluacje.length - 1].train, 2)}</b><span>strata na początku i na końcu</span></div>
+      <div><b>${fx(h.ewaluacje[0].val, 2)} → ${fx(h.koniec.val, 2)}</b><span>strata na początku i na końcu</span></div>
       <div><b>${tysiace(h.kroki)}</b><span>kroków po ${h.batch} × ${BLOK} tokenów</span></div>
       <div><b>${Math.round(h.czas_s)} s</b><span>na ${esc(h.urzadzenie.toUpperCase())}</span></div>
       <div><b>${tysiace(SLAD.parametry)}</b><span>wag do nauczenia</span></div>
     </div>
     <h2>Krzywa straty</h2>
-    ${wykres([{ p: strata, kl: 'l-tr', opis: 'trening' }, { p: val, kl: 'l-val', krop: true, opis: '' }], { h: 260, ymin: 0, ymax: 5, linie: [{ y: Math.log(V), opis: 'ln 128: zgadywanie na ślepo' }] })}
-    <p class="mala">Linia: strata na losowej porcji treningowej co 10 kroków. Kropki: strata na tekście, którego model nie widział (10% korpusu). Są prawie takie same, więc model nie wkuwa na pamięć, tylko uczy się reguł.</p>
+    ${wykres([{ p: strata, kl: 'l-tr', opis: 'trening' }, { p: val, kl: 'l-val', krop: true, opis: '' }], { h: 260, ymin: 0, ymax: 5.4, linie: [{ y: Math.log(V), opis: `ln ${V}: zgadywanie na ślepo` }] })}
+    <p class="mala">Linia: strata na losowej porcji treningowej co 10 kroków. Kropki: strata na tekście, którego model nie widział (10% korpusu). Na końcu ${fx(h.koniec.train, 3)} na tekście z nauki i ${fx(h.koniec.val, 3)} na nowym, prawie tyle samo, więc model nie wkuwa na pamięć, tylko uczy się reguł.</p>
     <h2>Co model dopisuje do promptu w trakcie nauki</h2>
     <p>Prompt: <i>${esc(h.prompt)}</i></p>
     <div class="probki">${h.probki.filter((_, j) => j < 6 || j === h.probki.length - 1).map(p => `<div><b>krok ${p.krok}</b><span>${esc(p.tekst.replace(/\n/g, ' ↵ '))}</span></div>`).join('')}</div>
@@ -637,11 +717,10 @@ strona({
         <p>PyTorch <b>dodaje</b> gradienty do <code>.grad</code>, nie nadpisuje. Bez czyszczenia sumowałyby się z poprzednimi krokami.</p></li>
       <li><h3>3. backward</h3><pre class="kod-wycinek">loss.backward()</pre>
         <p>Autograd przechodzi graf obliczeń od straty wstecz i dla każdej wagi liczy, jak zmiana tej wagi zmieniłaby stratę. Wynik ląduje w <code>p.grad</code>, tego samego kształtu co waga. Długość gradientu dla każdej macierzy:</p>
-        ${slupki(normy.map(([n, v]) => ({ e: n.replace('.weight', '.w').replace('.bias', '.b'), v, t: fx(v, 4) })))}
+        ${slupki(normy.map(([n, v]) => ({ e: n.replace('.weight', ''), v, t: fx(v, 4) })))}
         ${nizej(['backprop', 'gradient'], 'Jak to działa')}</li>
-      <li><h3>4. step</h3><pre class="kod-wycinek">torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-opt.step()</pre>
-        <p>Najpierw przycinamy gradient, jeśli jest za długi. Potem AdamW przesuwa każdą wagę o mały krok przeciwnie do gradientu, z uwzględnieniem historii poprzednich kroków. Krok uczenia (lr) rośnie przez 100 kroków, potem łagodnie maleje:</p>
+      <li><h3>4. step</h3><pre class="kod-wycinek">opt.step()</pre>
+        <p>AdamW przesuwa każdą wagę o mały krok przeciwnie do gradientu, z uwzględnieniem historii poprzednich kroków. Krok uczenia (lr) rośnie przez 100 kroków, potem łagodnie maleje:</p>
         ${wykres([{ p: lr, kl: 'l-lr' }], { h: 140, ymin: 0, fx: x => Math.round(x), extra: () => '' })}
         <p class="mala">Oś pionowa: lr × 1000. ${nizej(['adam'], 'Optymalizator')}</p></li>
     </ol>
@@ -667,7 +746,7 @@ strona({
     return `
     ${pasek()}
     <h1>Prefill: cały prompt w jednym przejściu</h1>
-    <p class="lead">Zanim model napisze pierwszy nowy token, musi „przeczytać” prompt. Robi to raz, wszystkie ${T} tokeny równolegle, macierz ${ksz([['B', 1], ['T', T], ['C', C]])}.
+    <p class="lead">Zanim model napisze pierwszy nowy token, musi „przeczytać” prompt. Robi to raz, ${odm(T, 'token', 'tokeny', 'tokenów')} równolegle, macierz ${ksz([['B', 1], ['T', T], ['C', C]])}.
     Po drodze każda warstwa atencji zapisuje K i V każdego tokenu w pamięci. Na końcu liczy się tylko logit ostatniej pozycji.</p>
     ${intuicja('Jak przeczytanie całego pytania przed odpowiedzią, z notatkami na marginesie. Czyta się szybko, bo wszystkie słowa naraz; notatki (pamięć KV) przydadzą się przy pisaniu.')}
     <div class="liczby">
@@ -682,7 +761,7 @@ strona({
     <p>Dla każdego bloku i głowy: K i V każdego tokenu, ${T} wierszy po ${HD} liczb. Te wiersze się już nie zmienią, bo token nie widzi tego, co przyjdzie po nim.</p>
     <div class="kv">${kv}</div>
     <h2>Logity: używamy tylko ostatniego wiersza</h2>
-    ${mapa(R.lm_head, { w: etW(d), kom: 5, zw: T - 1 })}
+    <div class="scroll">${mapa(R.lm_head, { w: etW(d), kom: 5, zw: T - 1 })}</div>
     ${slupki(top.map(([j, p]) => ({ eh: `<span class="chip">${esc(tt(j))}</span>`, v: p, t: proc(p) })), { max: 1 })}
     <section><h2>Koszt prefill</h2>
     <p>Prefill to mnożenie macierzy przez macierze: GPU liczy wiele tokenów naraz i jest dobrze wykorzystane. Czas prefill to głównie czas do pierwszego tokenu (TTFT, time to first token), który widzisz, czekając na początek odpowiedzi czatu.
@@ -725,7 +804,7 @@ strona({
       <div><b>${esc(tt(k.wybrany))}</b><span>wybrany następny token (${proc(pr[k.wybrany])})</span></div>
     </div>
     <h2>Na co patrzy nowy token</h2>
-    <p>Jeden wiersz wag na każdą głowę: ${d.Tk} kluczy, wszystkie z przeszłości, więc bez maski.</p>
+    <p>Jeden wiersz wag na każdą głowę: ${odm(d.Tk, 'klucz', 'klucze', 'kluczy')}, wszystkie z przeszłości, więc bez maski.</p>
     <div class="scroll">${mapa(A, { w: et, k: etK(d), typ: 'seq', max: 1, kom: 18, wys: 22, zk: d.Tk - 1 })}</div>
     <h2>Pamięć KV w tym kroku</h2>
     <div class="przelaczniki"><span>Blok:</span>${[0, 1].map(x => `<button class="mini${x === l ? ' akt' : ''}" data-warstwa="${x}">${x}</button>`).join('')}</div>
@@ -743,7 +822,7 @@ strona({
     ${slupki(kosztZ.map(([j, n]) => ({ e: j === 0 ? 'prefill' : 'decode ' + j, v: n, t: n + (n === 1 ? ' token' : ' tokenów'), kl: j === S.krok ? 'teraz' : '' })))}
     <section><h2>Koszt decode</h2>
     <p>Każdy krok to mnożenie macierzy przez wektor: dla jednego tokenu trzeba przeczytać z pamięci wszystkie wagi i całą pamięć KV. W dużych modelach to ograniczenie przepustowości pamięci, nie mocy liczenia;
-    dlatego serwery łączą wiele rozmów w jeden batch, a szybkość podaje się w tokenach na sekundę. Gdy pamięć się zapełni (${BLOK} pozycji), <code>generate()</code> przesuwa okno i robi prefill od nowa dla ostatnich ${BLOK / 2} tokenów.</p>
+    dlatego serwery łączą wiele rozmów w jeden batch, a szybkość podaje się w tokenach na sekundę. Gdy pamięć się zapełni (${BLOK} miejsca), <code>generate()</code> przesuwa okno i robi prefill od nowa dla ostatnich ${BLOK / 2} tokenów.</p>
     ${trzyTryby({
       tr: '<p>W treningu nie ma pętli decode. Model nigdy nie widzi własnych wyników, zawsze prawdziwy tekst (teacher forcing).</p>',
       pf: '<p>Prefill zostawia pamięć i logity, z których powstaje pierwszy nowy token. Decode zaczyna od niego.</p>',
@@ -783,7 +862,7 @@ strona({
     Bez pamięci model w każdym kroku liczyłby cały tekst od początku; z pamięcią liczy tylko nowy token.</p>
     <h2>Ile pozycji trzeba przeliczyć (łącznie, po kolejnych krokach)</h2>
     ${wykres([{ p: bC, kl: 'l-tr', krop: true, opis: 'bez pamięci' }, { p: zC, kl: 'l-dc', krop: true, opis: 'z pamięcią KV' }], { h: 240, ymin: 0, fx: x => Math.round(x) })}
-    <p>Dla bieżącego promptu (${T} tokenów) i ${n} przejść: <b>${tysiace(sz)}</b> pozycji z pamięcią, <b>${tysiace(sb)}</b> bez. Koszt bez pamięci rośnie z kwadratem długości tekstu, z pamięcią liniowo.</p>
+    <p>Dla bieżącego promptu (${T} tokenów) i ${n} przejść trzeba policzyć pozycji: <b>${tysiace(sz)}</b> z pamięcią, <b>${tysiace(sb)}</b> bez. Koszt bez pamięci rośnie z kwadratem długości tekstu, z pamięcią liniowo.</p>
     <p class="zgodnosc">Sprawdzenie na żywo: generacja bez pamięci daje te same logity, największa różnica ${fx(maks, 6)}. W PyTorchu sprawdza to <code>python generate.py --porownaj</code>.</p>
     <h2>Ile to zajmuje</h2>
     <div class="wzor">pamięć = 2 (K i V) × bloki × C × tokeny × bajty na liczbę</div>
@@ -802,7 +881,7 @@ strona({
         self.v[:, :, self.len:self.len + t] = v
         self.len += t
         return self.k[:, :, :self.len], self.v[:, :, :self.len]   # cała historia</pre>
-    <p>Prefill wywołuje <code>update</code> raz z T wierszami, każdy krok decode z jednym. Pamięć jest zaalokowana od razu na ${BLOK} pozycji, jak w prawdziwych silnikach.</p>
+    <p>Prefill wywołuje <code>update</code> raz z T wierszami, każdy krok decode z jednym. Pamięć jest zaalokowana od razu na ${BLOK} miejsca, jak w prawdziwych silnikach.</p>
     ${nizej(['decode', 'prefill', 'atencja', 'kod'])}`;
   },
   po(el) {

@@ -142,17 +142,17 @@ z = torch.stack([w @ e for w in W]) + b        # wierszami: filtry</pre>
     ${nizej(['neuron', 'matmul', 'aktywacja', 'wyjscie', 'atencja'])}`;
   },
   model() {
-    const d = dane('prefill'), i = d.T - 1, x = wiersz(d.R.ln_f, i), Wl = W['lm_head.weight'], lm = wiersz(d.R.lm_head, i);
+    const d = dane('prefill'), i = d.T - 1, x = wiersz(d.R.norm_f, i), Wl = W['lm_head.weight'], lm = wiersz(d.R.lm_head, i);
     const top = topk(lm, 5), t = top[0][0], il = Array.from(wiersz(Wl, t)).reduce((s, v, n) => s + v * x[n], 0);
     return `<h2>Oba sposoby w MiniGPT</h2>
-    <p>Ostatnia warstwa, <code>lm_head</code>, robi to samo w większej skali: W ma kształt [${V}, ${C}]. Czytana kolumnami przenosi wektor tokenu z ${C} wymiarów do ${V}, po jednym na token słownika. Czytana wierszami to ${V} filtrów, a wzorcem każdego jest embedding tokenu.</p>
+    <p>Ostatnia warstwa, <code>lm_head</code>, robi to samo w większej skali: W ma kształt [${V}, ${C}]. Czytana kolumnami przenosi wektor tokenu z ${C} wymiarów do ${V}, po jednym na token słownika. Czytana wierszami to ${V} filtrów, a wzorzec każdego model wyuczył w tej macierzy.</p>
     <p>Prompt kończy się na „${esc(tt(d.wiersze[i]))}”. Najmocniej odpowiadają filtry:</p>
     ${slupki(top.map(([id, v]) => ({ eh: `<span class="chip">${esc(tt(id))}</span>`, v, t: fx(v, 2) })))}
     <p class="wzor">W[${t}] · x = suma ${C} iloczynów = <b>${fx(il, 3)}</b>&emsp;logit z modelu = ${fx(lm[t], 3)}</p>
     <div class="scroll"><table><thead><tr><th>warstwa</th><th>jako przestrzeń</th><th>jako filtry</th></tr></thead><tbody>
-      <tr><td><a href="#atencja">qkv</a></td><td>z jednego wektora ${C} liczb robi zapytanie, klucz i wartość</td><td>${3 * C} filtrów po ${C} wagi</td></tr>
+      <tr><td><a href="#atencja">Wq, Wk, Wv</a></td><td>z jednego wektora ${C} liczb robią zapytanie, klucz i wartość</td><td>3 razy po ${C} filtry, każdy ma ${C} wagi</td></tr>
       <tr><td><a href="#atencja">Q · Kᵀ</a></td><td>z ${HD} wymiarów zapytania do ocen, po jednej na token</td><td>każdy klucz to filtr przyłożony do zapytania</td></tr>
-      <tr><td><a href="#mlp">MLP fc</a></td><td>z ${C} wymiarów do ${4 * C}, potem GELU wygina kartkę</td><td>${4 * C} filtrów, każdy szuka swojej cechy</td></tr>
+      <tr><td><a href="#mlp">MLP W1, W3</a></td><td>z ${C} wymiarów do ${NM}, potem SiLU wygina kartkę, a bramka mnoży cechę</td><td>2 razy po ${NM} filtry: jedne szukają cechy, drugie decydują, czy ją przepuścić</td></tr>
       <tr><td><a href="#wyjscie">lm_head</a></td><td>z ${C} wymiarów do ${V} ocen</td><td>${V} filtrów, po jednym na token</td></tr></tbody></table></div>`;
   },
   po(el) {

@@ -1,7 +1,16 @@
 // podstawy.js - fundamenty: tensory, mnożenie macierzy, neuron, aktywacja, softmax, strata, gradient, backprop, AdamW.
 'use strict';
 
-const P = { mA: null, mB: null, mSel: [0, 0], krokT: 0, n: { x: [1, -0.5, 2], w: [0.8, -1.2, 0.5], b: 0.1, f: 'gelu' }, ax: 1,
+// GELU z GPT-2 i GPT-3, tylko do porównań w Fundamentach; MiniGPT używa silu z silnik.js.
+// erf: przybliżenie Abramowitz-Stegun 7.1.26, błąd do 1,5e-7
+function erf(x) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x < 0 ? -y : y;
+}
+const gelu = x => x * 0.5 * (1 + erf(x / Math.SQRT2));
+
+const P = { mA: null, mB: null, mSel: [0, 0], krokT: 0, n: { x: [1, -0.5, 2], w: [0.8, -1.2, 0.5], b: 0.1, f: 'silu' }, ax: 1,
   sm: null, smT: 1, smMask: [], pS: 0.25, gw: -1.5, glr: 0.2, ghist: [], bp: { w: 0.8, b: 0.2 }, bpHist: [], adK: 25 };
 
 strona({
@@ -12,7 +21,7 @@ strona({
       ['macierze', 'Tabela liczb. Dodawanie, transpozycja i mnożenie przez wektor i macierz, każde z rysunkiem.'],
       ['tensor', 'Tablica liczb z kształtem. Wszystko w modelu to tensory: tekst, wagi, wyniki.'],
       ['tensorop', 'Co robią view, transpose, cat, sum, softmax i broadcasting z kształtem i z każdą liczbą.'],
-      ['funkcje', 'sum, mean, softmax, LayerNorm i reszta funkcji potrzebnych w LLM, każda narysowana na tabeli liczb.'],
+      ['funkcje', 'sum, mean, softmax, RMSNorm i reszta funkcji potrzebnych w LLM, każda narysowana na tabeli liczb.'],
       ['matmul', 'Najważniejsza operacja: prawie całe liczenie LLM to mnożenie macierzy.'],
       ['neuron', 'Suma ważona wejść plus bias, przepuszczona przez funkcję. Warstwa to wiele neuronów naraz.'],
       ['spojrzenia', 'Dwa sposoby czytania W @ e: przeniesienie punktu do innej przestrzeni albo zestaw filtrów.'],
@@ -45,8 +54,8 @@ strona({
       '<code>transpose(0, 1)</code>: głowa staje się pierwszym wymiarem. Teraz każda głowa to osobna macierz [T, D] i można liczyć je równolegle.'];
     const tabela = [
       ['idx', 'id tokenów', `[1, ${T}]`, '[B, T]'], ['x', 'wektory tokenów', `[1, ${T}, ${C}]`, '[B, T, C]'],
-      ['qkv', 'Q, K, V razem', `[1, ${T}, ${3 * C}]`, '[B, T, 3C]'], ['q', 'zapytania w głowach', `[1, ${NH}, ${T}, ${HD}]`, '[B, H, T, D]'],
-      ['weights', 'wagi atencji', `[1, ${NH}, ${T}, ${T}]`, '[B, H, T, T]'], ['h', 'neurony MLP', `[1, ${T}, ${4 * C}]`, '[B, T, 4C]'],
+      ['Wq(x)', 'pytania, jeszcze razem', `[1, ${T}, ${C}]`, '[B, T, C]'], ['q', 'pytania w głowach', `[1, ${NH}, ${T}, ${HD}]`, '[B, H, T, D]'],
+      ['weights', 'wagi atencji', `[1, ${NH}, ${T}, ${T}]`, '[B, H, T, T]'], ['h', 'neurony MLP', `[1, ${T}, ${NM}]`, '[B, T, N]'],
       ['logits', 'logity', `[1, ${T}, ${V}]`, '[B, T, V]'], ['tok_emb', 'tabela embeddingów (waga)', `[${V}, ${C}]`, '[V, C]'],
     ];
     return `<h1>Tensory i kształty</h1>
@@ -55,14 +64,14 @@ strona({
     <h2>Tensory MiniGPT dla bieżącego promptu</h2>
     <div class="scroll"><table><thead><tr><th>nazwa</th><th>co to</th><th>kształt teraz</th><th>wymiary</th></tr></thead>
     <tbody>${tabela.map(r => `<tr>${r.map((c, j) => `<td>${j > 1 ? `<code>${c}</code>` : esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p>B: ile tekstów naraz (batch). T: ile tokenów. C: wymiar wektora (${C}). H: głowy (${NH}). D: liczb na głowę (${HD}). V: słownik (${V}).</p>
+    <p>B: ile tekstów naraz (batch). T: ile tokenów. C: wymiar wektora (${C}). H: głowy (${NH}). D: liczb na głowę (${HD}). N: neurony MLP (${NM}). V: słownik (${V}).</p>
     <h2>Podział na głowy krok po kroku</h2>
     <p>Tak model zamienia wektor ${C} liczb na ${NH} głowy po ${HD}. Tu mniejszy przykład: 3 tokeny, 8 liczb, 2 głowy po 4.</p>
     <div class="przelaczniki">${['[T, C]', 'view', 'transpose'].map((x, i) => `<button class="mini${i === k ? ' akt' : ''}" data-kt="${i}">${i + 1}. ${x}</button>`).join('')}</div>
     ${siatka}
     <p>${opis[k]}</p>
     <h2>Broadcasting</h2>
-    <p>W embeddingu <code>tok_emb(idx)</code> ma kształt [B, T, C], a <code>pos_emb(pos)</code> tylko [T, C]. PyTorch dopasowuje kształty od prawej i brakujący wymiar B „powiela” bez kopiowania. Każdy tekst w batchu dostaje te same wektory pozycji.</p>
+    <p>Wyniki atencji <code>scores</code> mają kształt [B, H, T, T], a maska tylko [T, T]. PyTorch dopasowuje kształty od prawej i brakujące wymiary B i H „powiela” bez kopiowania. Każda głowa w każdym tekście dostaje tę samą maskę. Tak samo tabela kątów <a href="#obrot">obrotu</a> [T, 8] pasuje do wszystkich głów naraz.</p>
     <h2>Batch</h2>
     <p>Wymiar B pozwala liczyć wiele tekstów naraz tymi samymi operacjami. W treningu B = 32; w generacji B = 1, ale serwery LLM łączą rozmowy wielu ludzi w jeden batch, bo GPU liczy 32 wektory prawie tak szybko jak jeden.</p>
     ${nizej(['tensorop', 'matmul', 'wektory', 'atencja'])}`;
@@ -76,10 +85,10 @@ strona({
 Object.assign(P, { mk: { m: 3, kA: 4, kB: 4, n: 2 }, mkP: 'wlasne', mkT: 6, mkSel: [1, 0] });
 const MK_PRESETY = [
   { id: 'wlasne', t: 'własne wymiary' },
-  { id: 'qkv', t: 'qkv', m: 'T', k: ['C', C], n: ['3C', 3 * C], o: `Warstwa qkv: każdy z T wektorów mnożony przez tę samą macierz wag. Zmień T: rośnie tylko liczba wierszy wyniku, a macierz wag ${C}×${3 * C} stoi w miejscu.` },
+  { id: 'wq', t: 'Wq', m: 'T', k: ['C', C], n: ['C', C], o: `Pytania Q: każdy z T wektorów mnożony przez tę samą macierz wag. Zmień T: rośnie tylko liczba wierszy wyniku, a macierz wag ${C}×${C} stoi w miejscu.` },
   { id: 'scores', t: 'Q · Kᵀ', m: 'T', k: ['D', HD], n: ['T', 'T'], o: `Wyniki atencji jednej głowy: Q [T, ${HD}] razy Kᵀ [${HD}, T]. Tu T jest w obu macierzach, więc wynik ma T × T liczb i rośnie z kwadratem długości tekstu.` },
   { id: 'wv', t: 'wagi · V', m: 'T', k: ['T', 'T'], n: ['D', HD], o: `Wagi atencji [T, T] razy V [T, ${HD}]. Znika wymiar T: każdy wiersz wyniku to średnia ważona T wektorów V.` },
-  { id: 'fc', t: 'MLP fc', m: 'T', k: ['C', C], n: ['4C', 4 * C], o: `Pierwsza warstwa MLP: ${C} → ${4 * C}. Wynik jest szerszy niż wejście.` },
+  { id: 'w1', t: 'MLP W1', m: 'T', k: ['C', C], n: ['N', NM], o: `Bramki MLP: ${C} → ${NM}. Wynik jest szerszy niż wejście.` },
   { id: 'lm', t: 'lm_head', m: 'T', k: ['C', C], n: ['V', V], o: `Logity: dla każdej z T pozycji ${V} liczb, po jednej na token ze słownika. Przy T = 1 (decode) to wektor razy macierz.` },
   { id: 'dot', t: 'wektor · wektor', m: 1, k: ['k', 4], n: ['', 1], o: 'Iloczyn skalarny dwóch wektorów to mnożenie [1, k] @ [k, 1]. Zostaje [1, 1], czyli jedna liczba.' },
   { id: 'outer', t: 'iloczyn zewnętrzny', m: 3, k: ['', 1], n: ['n', 4], o: 'Odwrotnie: [m, 1] @ [1, n]. Wspólny wymiar ma długość 1, więc nic się nie sumuje, a każda para liczb daje jedną komórkę wyniku. Zwykłe mnożenie macierzy to suma k takich tabel.' },
@@ -152,9 +161,9 @@ function rysStosy() {
   const T = 6, pl = n => (n === 1 ? '1 płyta' : n < 5 ? `${n} płyty` : `${n} płyt`);
   const r1 = stos(10, 60, NH, T, HD / 2, 'mk-a', `[H=${NH}, T, ${HD}]`, pl(NH)) + znak(112, 94, '@') + stos(132, 60, NH, HD / 2, T, 'mk-b', `[H=${NH}, ${HD}, T]`, pl(NH))
     + znak(216, 94, '=') + stos(236, 60, NH, T, T, 'mk-c', `[H=${NH}, T, T]`, pl(NH));
-  const r2 = stos(10, 210, 32, T, C / 4, 'mk-a', '[B=32, T, 32]', 'widać 4 z 32 płyt') + znak(130, 244, '@') + stos(150, 210, 1, C / 4, 12, 'mk-b', '[32, 96]', 'jedna, wspólna')
-    + znak(278, 244, '=') + stos(298, 210, 32, T, 12, 'mk-c', '[B=32, T, 96]', pl(32));
-  return `<div class="scroll"><svg viewBox="0 0 450 300" width="450" height="300" class="mk-svg" role="img" aria-label="Mnożenie partiami: [H, T, 16] @ [H, 16, T] = [H, T, T] oraz [B, T, 32] @ [32, 96] = [B, T, 96]">${r1}${r2}</svg></div>`;
+  const r2 = stos(10, 210, 32, T, C / 4, 'mk-a', '[B=32, T, 32]', 'widać 4 z 32 płyt') + znak(130, 244, '@') + stos(150, 210, 1, C / 4, 12, 'mk-b', '[32, 64]', 'jedna, wspólna')
+    + znak(278, 244, '=') + stos(298, 210, 32, T, 12, 'mk-c', '[B=32, T, 64]', pl(32));
+  return `<div class="scroll"><svg viewBox="0 0 450 300" width="450" height="300" class="mk-svg" role="img" aria-label="Mnożenie partiami: [H, T, 16] @ [H, 16, T] = [H, T, T] oraz [B, T, 32] @ [32, 64] = [B, T, 64]">${r1}${r2}</svg></div>`;
 }
 
 function losujMac() {
@@ -171,8 +180,8 @@ strona({
     const mac = (M, kl, f) => `<div class="mac ${kl}">${M.map((r, i) => `<div class="rz">${r.map((v, j) => `<span class="${f(i, j)}"${kl === 'mc' ? ` data-ij="${i},${j}" role="button" tabindex="0"` : ''}>${v}</span>`).join('')}</div>`).join('')}</div>`;
     const suma = A[si].map((a, k) => `${a}·${B[k][sj]}`).join(' + ');
     const lin = [
-      ['qkv', `[T, ${C}] @ [${C}, ${3 * C}]`, `[T, ${3 * C}]`], ['scores', `[H, T, ${HD}] @ [H, ${HD}, T]`, '[H, T, T]'], ['weights @ V', `[H, T, T] @ [H, T, ${HD}]`, `[H, T, ${HD}]`],
-      ['proj', `[T, ${C}] @ [${C}, ${C}]`, `[T, ${C}]`], ['fc', `[T, ${C}] @ [${C}, ${4 * C}]`, `[T, ${4 * C}]`], ['mlp proj', `[T, ${4 * C}] @ [${4 * C}, ${C}]`, `[T, ${C}]`], ['lm_head', `[T, ${C}] @ [${C}, ${V}]`, `[T, ${V}]`],
+      ['Wq, Wk, Wv', `[T, ${C}] @ [${C}, ${C}]`, `[T, ${C}]`], ['scores', `[H, T, ${HD}] @ [H, ${HD}, T]`, '[H, T, T]'], ['weights @ V', `[H, T, T] @ [H, T, ${HD}]`, `[H, T, ${HD}]`],
+      ['Wo', `[T, ${C}] @ [${C}, ${C}]`, `[T, ${C}]`], ['MLP W1, W3', `[T, ${C}] @ [${C}, ${NM}]`, `[T, ${NM}]`], ['MLP W2', `[T, ${NM}] @ [${NM}, ${C}]`, `[T, ${C}]`], ['lm_head', `[T, ${C}] @ [${C}, ${V}]`, `[T, ${V}]`],
     ];
     return `<h1>Mnożenie macierzy</h1>
     <p class="lead">Element C[i, j] to iloczyn skalarny wiersza i z A i kolumny j z B: mnożymy parami i sumujemy. Kliknij albo najedź na komórkę wyniku.</p>
@@ -187,7 +196,7 @@ strona({
     ${rysStosy()}
     <p>Górny rząd: obie głowy atencji liczą Q · Kᵀ naraz. Dolny: warstwa liniowa. Macierz wag nie ma wymiaru B, więc PyTorch używa tej samej macierzy dla każdej z 32 płaszczyzn (to <a href="#tensorop">broadcasting</a>), bez kopiowania.</p>
     <h2>Warstwa liniowa to mnożenie macierzy</h2>
-    <p><code>nn.Linear(32, 96)</code> trzyma macierz W [96, 32] i bias b [96] i liczy <b>y = x Wᵀ + b</b>. Każdy wiersz W to wagi jednego neuronu, więc macierz można czytać jako <a href="#spojrzenia">zestaw filtrów albo przeniesienie do innej przestrzeni</a>. Gdy x ma więcej wymiarów, jak [B, T, 32], mnożenie dzieje się dla każdego wektora osobno.</p>
+    <p><code>nn.Linear(32, 64)</code> trzyma macierz W [64, 32] i bias b [64] i liczy <b>y = x Wᵀ + b</b>. W MiniGPT wszystkie warstwy mają <code>bias=False</code>, czyli samo y = x Wᵀ. Każdy wiersz W to wagi jednego neuronu, więc macierz można czytać jako <a href="#spojrzenia">zestaw filtrów albo przeniesienie do innej przestrzeni</a>. Gdy x ma więcej wymiarów, jak [B, T, 32], mnożenie dzieje się dla każdego wektora osobno.</p>
     <h2>Wszystkie mnożenia w jednym bloku MiniGPT</h2>
     <div class="scroll"><table><thead><tr><th>gdzie</th><th>kształty</th><th>wynik</th></tr></thead><tbody>${lin.map(r => `<tr><td>${r[0]}</td><td><code>${r[1]}</code></td><td><code>${r[2]}</code></td></tr>`).join('')}</tbody></table></div>
     <p>Na jeden token przypada około 2 × liczba wag operacji: MiniGPT ≈ ${tysiace(2 * SLAD.parametry)}, GPT-3 ≈ 350 miliardów. GPU ma tysiące rdzeni, które liczą takie sumy równolegle; dlatego LLM liczy się na kartach graficznych.</p>
@@ -236,7 +245,7 @@ strona({
 });
 
 // ---------------- NEURON ----------------
-const FA = { brak: x => x, relu: x => Math.max(0, x), gelu, tanh: Math.tanh };
+const FA = { brak: x => x, relu: x => Math.max(0, x), silu, gelu, tanh: Math.tanh };
 strona({
   id: 'neuron', t: 'Neuron i warstwa', g: 'podstawy', rodzic: 'podstawy',
   r() {
@@ -261,7 +270,7 @@ strona({
     </div>
     <p class="wzor">z = ${n.x.map((x, i) => `${fx(x, 1)}·${fx(n.w[i], 1)}`).join(' + ')} + ${fx(n.b, 1)} = ${fx(z, 2)};  y = ${n.f}(z) = ${fx(y, 2)}</p>
     <h2>Warstwa = wiele neuronów = macierz</h2>
-    <p>Warstwa <code>fc</code> w MLP MiniGPT ma ${4 * C} neuronów, każdy z ${C} wagami. Ich wagi to wiersze macierzy [${4 * C}, ${C}], więc cała warstwa to jedno mnożenie wektora przez macierz. Grubość linii wyżej to wielkość wagi, kolor to znak.</p>
+    <p>MLP w MiniGPT ma ${NM} neurony, a każdy dwa zestawy po ${C} wagi: bramkę i cechę. Wagi bramek to wiersze macierzy <code>W1</code> [${NM}, ${C}], więc cała warstwa to jedno mnożenie wektora przez macierz. Grubość linii wyżej to wielkość wagi, kolor to znak.</p>
     ${nizej(['spojrzenia', 'aktywacja', 'siecwiel', 'matmul', 'mlp'])}`;
   },
   po(el) {
@@ -283,15 +292,16 @@ strona({
     const mm = (A, B) => A.map(r => B[0].map((_, j) => r.reduce((s, a, k) => s + a * B[k][j], 0)));
     const W21 = mm(W2, W1);
     return `<h1>Funkcja aktywacji</h1>
-    <p class="lead">Po warstwie liniowej neuron przepuszcza wynik przez nieliniową funkcję. MiniGPT używa GELU, jak GPT-2 i GPT-3: dla dużych x przepuszcza x, dla ujemnych prawie zero, z gładkim przejściem.</p>
-    ${wykres([{ p: xs.map(v => [v, Math.max(0, v)]), kl: 'l-val', opis: 'ReLU' }, { p: xs.map(v => [v, Math.tanh(v)]), kl: 'l-lr', opis: 'tanh' }, { p: xs.map(v => [v, gelu(v)]), kl: 'l-ink', opis: 'GELU' }],
-      { h: 260, ymin: -1.2, ymax: 4, xmin: -4, xmax: 4, fx: v => fx(v, 0), extra: (X, Y) => `<line x1="${X(x)}" x2="${X(x)}" y1="${Y(-1.2)}" y2="${Y(4)}" class="ref"/><circle cx="${X(x)}" cy="${Y(gelu(x))}" r="5" class="l-zolty"/>` })}
+    <p class="lead">Po warstwie liniowej neuron przepuszcza wynik przez nieliniową funkcję. MiniGPT używa SiLU, tak jak nowe modele, na przykład Llama: dla dużych x przepuszcza x, dla ujemnych prawie zero, z gładkim przejściem. GPT-2 i GPT-3 używały bardzo podobnej funkcji GELU.</p>
+    ${wykres([{ p: xs.map(v => [v, Math.max(0, v)]), kl: 'l-val', opis: 'ReLU' }, { p: xs.map(v => [v, Math.tanh(v)]), kl: 'l-lr', opis: 'tanh' }, { p: xs.map(v => [v, silu(v)]), kl: 'l-ink', opis: 'SiLU' }],
+      { h: 260, ymin: -1.2, ymax: 4, xmin: -4, xmax: 4, fx: v => fx(v, 0), extra: (X, Y) => `<line x1="${X(x)}" x2="${X(x)}" y1="${Y(-1.2)}" y2="${Y(4)}" class="ref"/><circle cx="${X(x)}" cy="${Y(silu(x))}" r="5" class="l-zolty"/>` })}
     <label for="ax">x = <b>${fx(x, 2)}</b></label><input type="range" id="ax" min="-4" max="4" step="0.05" value="${x}">
-    <div class="liczby"><div><b>${fx(gelu(x), 3)}</b><span>GELU(x)</span></div><div><b>${fx(Math.max(0, x), 3)}</b><span>ReLU(x)</span></div><div><b>${fx(Math.tanh(x), 3)}</b><span>tanh(x)</span></div></div>
+    <div class="liczby"><div><b>${fx(silu(x), 3)}</b><span>SiLU(x)</span></div><div><b>${fx(gelu(x), 3)}</b><span>GELU(x)</span></div><div><b>${fx(Math.max(0, x), 3)}</b><span>ReLU(x)</span></div><div><b>${fx(Math.tanh(x), 3)}</b><span>tanh(x)</span></div></div>
     <h2>Po co nieliniowość</h2>
     <p>Dwie warstwy liniowe jedna po drugiej to wciąż jedna warstwa liniowa: W2 (W1 x) = (W2 W1) x. Przykład: W1 = [[1, 2], [0, 1]], W2 = [[2, 0], [1, 1]], ich iloczyn to [[${W21[0].join(', ')}], [${W21[1].join(', ')}]].
     Bez aktywacji 96 warstw GPT-3 dałoby się zastąpić jedną macierzą. Nieliniowość pozwala sieci budować z prostych kawałków dowolnie skomplikowane funkcje.</p>
-    <p>GELU(x) = x · Φ(x), gdzie Φ to dystrybuanta rozkładu normalnego: x mnożone przez „prawdopodobieństwo, że warto je przepuścić”.</p>
+    <p>SiLU(x) = x · σ(x), gdzie σ(x) = 1 / (1 + e⁻ˣ) to sigmoid, liczba od 0 do 1: x mnożone przez to, „jak bardzo warto je przepuścić”. GELU robi to samo, tylko zamiast sigmoidu bierze dystrybuantę rozkładu normalnego.</p>
+    <p>W <a href="#mlp">MLP</a> MiniGPT SiLU nie stoi sama: jej wynik jest bramką, przez którą mnoży się drugą liczbę, cechę. Ten układ nazywa się SwiGLU.</p>
     ${nizej(['siecwiel', 'neuron', 'mlp'])}`;
   },
   po(el) { const r = el.querySelector('#ax'); r.onchange = () => { P.ax = +r.value; odswiez(); }; r.oninput = () => { r.previousElementSibling.querySelector('b').textContent = fx(+r.value, 2); }; },
@@ -341,7 +351,7 @@ strona({
   id: 'strata', t: 'Entropia krzyżowa', g: 'podstawy', rodzic: 'podstawy',
   r() {
     const p = P.pS, xs = Array.from({ length: 100 }, (_, i) => 0.01 + i * 0.01);
-    const tr = SLAD.trening, h = SLAD.historia, koniec = h.ewaluacje[h.ewaluacje.length - 1].train;
+    const tr = SLAD.trening, h = SLAD.historia, koniec = h.koniec.val;
     return `<h1>Strata: entropia krzyżowa</h1>
     <p class="lead">Model daje rozkład prawdopodobieństwa następnego tokenu. Strata na jednej pozycji to <b>−ln(p)</b>, gdzie p to prawdopodobieństwo, które model dał <b>poprawnemu</b> tokenowi.
     Pewna dobra odpowiedź (p = 1) kosztuje 0; pewna zła (p bliskie 0) kosztuje bardzo dużo.</p>
@@ -350,7 +360,7 @@ strona({
     <label for="ps">p poprawnego tokenu = <b>${fx(p, 2)}</b></label><input type="range" id="ps" min="0.01" max="1" step="0.01" value="${p}">
     <div class="liczby"><div><b>${fx(-Math.log(p), 3)}</b><span>strata −ln p</span></div><div><b>${fx(1 / p, 1)}</b><span>perpleksja 1/p</span></div></div>
     <h2>Liczby z MiniGPT</h2>
-    <p>Na starcie wszystkie ${V} tokenów są prawie równie prawdopodobne: p ≈ 1/${V}, strata ≈ ln ${V} = <b>${fx(Math.log(V), 2)}</b>. Krzywa treningu zaczęła się od ${fx(h.ewaluacje[0].train, 2)}.
+    <p>Na starcie wszystkie ${V} tokenów są prawie równie prawdopodobne: p ≈ 1/${V}, strata ≈ ln ${V} = <b>${fx(Math.log(V), 2)}</b>. Krzywa treningu zaczęła się od ${fx(h.ewaluacje[0].val, 2)}.
     Na końcu średnia strata to <b>${fx(koniec, 2)}</b>, czyli perpleksja e^${fx(koniec, 2)} ≈ ${fx(Math.exp(koniec), 2)}: model waha się średnio tak, jakby wybierał spośród niecałych 1,5 tokenu.
     Reszta niepewności jest w samym tekście: imion i zwierząt na początku historii nie da się przewidzieć.</p>
     <p>W przykładzie treningowym strata na pozycjach waha się od ${fx(Math.min(...tr.strata_poz), 3)} do ${fx(Math.max(...tr.strata_poz), 2)}; średnia to ${fx(tr.strata, 3)}. ${nizej(['wyjscie'], 'Zobacz pozycje')}</p>
@@ -436,7 +446,7 @@ b = torch.tensor(${fx(b, 2).replace(',', '.')}, requires_grad=True)
 L = (w * 1.5 + b - 4) ** 2      # forward: PyTorch zapisuje graf operacji
 L.backward()                    # backward: reguła łańcuchowa od L do w i b
 print(w.grad, b.grad)           # ${fx(dw, 3)}, ${fx(db, 3)}</pre>
-    <p>W MiniGPT graf ma tysiące operacji (mnożenia macierzy, softmax, LayerNorm, GELU), ale zasada jest ta sama. Autograd zna pochodną każdej operacji i w <code>loss.backward()</code> przechodzi graf wstecz, mnożąc i sumując. Gradient wagi używanej w kilku miejscach (jak <code>tok_emb</code> na wejściu i wyjściu) to suma gradientów ze wszystkich miejsc.</p>
+    <p>W MiniGPT graf ma tysiące operacji (mnożenia macierzy, softmax, RMSNorm, SiLU), ale zasada jest ta sama. Autograd zna pochodną każdej operacji i w <code>loss.backward()</code> przechodzi graf wstecz, mnożąc i sumując. Gradient wagi używanej w kilku miejscach to suma gradientów ze wszystkich miejsc. Tak jest z każdą macierzą w bloku: ta sama <code>Wq</code> liczy pytania wszystkich tokenów.</p>
     ${nizej(['gradient', 'adam', 'trening'])}`;
   },
   po(el) {
